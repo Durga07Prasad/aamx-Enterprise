@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, BookUser, FileText, Package, Percent, Plus, Printer, RotateCcw, Save, Trash, UserRound, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
 import { authService } from '../../../auth/authService';
-import { StorageFullError, useCollection } from '../../../data/db';
+import { describeSaveError, useCollection } from '../../../data/db';
 import { customersRepo, invoicesRepo } from '../../../data/repos';
 import { GST_RATES, type GstRate, type Invoice, type InvoiceItem } from '../../../data/types';
 import { Field, FieldError, ReadonlyValue, SelectInput, TextArea, TextInput } from '../../../components/ui/form';
@@ -85,8 +85,9 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
     return e;
   };
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) {
@@ -97,7 +98,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
     const c = customer!;
     setSaving(true);
     try {
-      const inv = invoicesRepo.create({
+      const inv = await invoicesRepo.create({
         date: draft.date,
         customerId: c.id,
         billTo: {
@@ -121,7 +122,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
       reset();
       setSaved(inv);
     } catch (err) {
-      toast({ tone: 'error', title: 'Could not save', description: err instanceof StorageFullError ? err.message : 'Please try again.' });
+      toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
     }

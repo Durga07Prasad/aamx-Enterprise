@@ -1,7 +1,6 @@
 /**
  * Shrinks a photo of a bill to a JPEG data URL (longest side ≤ maxSide),
- * so it fits comfortably in browser storage. A real backend should store
- * the original file instead.
+ * for the preview and a quick upload to the "bills" bucket (src/data/bills.ts).
  */
 export async function compressImage(file: File, maxSide = 1400, quality = 0.72): Promise<string> {
   const url = URL.createObjectURL(file);

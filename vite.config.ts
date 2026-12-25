@@ -56,6 +56,7 @@ export default defineConfig({
           if (vendor(id, ['react', 'react-dom', 'scheduler'])) return 'react';
           if (vendor(id, ['react-router', 'cookie', 'set-cookie-parser'])) return 'router';
           if (vendor(id, ['motion', 'framer-motion', 'motion-dom', 'motion-utils'])) return 'motion';
+          if (id.includes('@supabase')) return 'supabase';
           return undefined;
         },
       },

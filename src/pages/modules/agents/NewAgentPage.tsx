@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Factory, Landmark, Phone, RotateCcw, Save } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { StorageFullError, useCollection } from '../../../data/db';
+import { describeSaveError, useCollection } from '../../../data/db';
 import { agentsRepo } from '../../../data/repos';
 import { Field, ReadonlyValue, TextArea, TextInput } from '../../../components/ui/form';
 import { IdChip, PageHeader } from '../../../components/ui/layout';
@@ -55,14 +55,15 @@ export default function NewAgentPage({ mod }: ModuleProps) {
     if (errors[key]) setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const found = validate(draft);
     setErrors(found);
     if (Object.keys(found).length) return focusFirstError('agent', found, ORDER);
     setSaving(true);
     try {
-      const saved = agentsRepo.create({
+      const saved = await agentsRepo.create({
         factoryName: draft.factoryName.trim(),
         name: draft.name.trim(),
         mobile: draft.mobile.trim(),
@@ -76,7 +77,7 @@ export default function NewAgentPage({ mod }: ModuleProps) {
       setDraft(EMPTY);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      toast({ tone: 'error', title: 'Could not save', description: err instanceof StorageFullError ? err.message : 'Please try again.' });
+      toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
     }

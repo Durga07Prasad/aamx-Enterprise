@@ -67,7 +67,7 @@ export interface Purchase extends Stamped {
   amountPaid: number;
   paymentStatus: PaymentStatus;
   balancePayable: number;
-  /** Compressed image data URL of the supplier bill. */
+  /** Path of the supplier bill photo in the private "bills" Storage bucket. */
   invoiceImage?: string;
 }
 

@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useInView } from 'motion/react';
 import { Eye, Layers, Pencil, Plus, Printer, Search, Settings2, Trash, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
 import { authService } from '../../../auth/authService';
-import { useCollection, useSetting } from '../../../data/db';
+import { describeSaveError, useCollection, useSetting } from '../../../data/db';
 import { voucherSettings, vouchersRepo } from '../../../data/repos';
 import { VOUCHER_TYPES, type Voucher, type VoucherSettings } from '../../../data/types';
 import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../components/ui/layout';
@@ -141,6 +141,8 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
   const [deleting, setDeleting] = useState<Voucher | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsDraft, setSettingsDraft] = useState<VoucherSettings>(settings);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   const isOwner = user.role === 'super_admin';
   const canEdit = isOwner || settings.editAccess.includes(user.employeeId);
@@ -346,10 +348,18 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
             </AamwalaButton>
             <AamwalaButton
               variant="primary"
-              onClick={() => {
-                voucherSettings.set(settingsDraft);
-                setSettingsOpen(false);
-                toast({ title: 'Voucher access saved' });
+              loading={savingSettings}
+              onClick={async () => {
+                setSavingSettings(true);
+                try {
+                  await voucherSettings.set(settingsDraft);
+                  setSettingsOpen(false);
+                  toast({ title: 'Voucher access saved' });
+                } catch (err) {
+                  toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
+                } finally {
+                  setSavingSettings(false);
+                }
               }}
             >
               Save settings
@@ -390,13 +400,20 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
             It will be removed from the entire database. This can’t be undone.
           </>
         }
+        busy={removing}
         onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) {
-            vouchersRepo.remove(deleting.id);
+        onConfirm={async () => {
+          if (!deleting) return;
+          setRemoving(true);
+          try {
+            await vouchersRepo.remove(deleting.id);
             toast({ title: `Voucher ${deleting.id} deleted`, tone: 'info' });
+          } catch (err) {
+            toast({ tone: 'error', title: 'Could not delete', description: describeSaveError(err) });
+          } finally {
+            setRemoving(false);
+            setDeleting(null);
           }
-          setDeleting(null);
         }}
       />
 

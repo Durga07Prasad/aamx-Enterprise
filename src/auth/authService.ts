@@ -1,19 +1,49 @@
 import type { Role } from './roles';
-import { accountStore, type Account, type AccountStatus, type AccountSummary } from './accountStore';
-import { hashPassword, verifyPassword } from './passwordHash';
-
-export type { AccountStatus, AccountSummary };
+import { setRememberSession, supabase } from '../lib/supabase';
+import { fromRow, isNetworkError, peekNext, type Change } from '../data/db';
 
 /*
  * ──────────────────────────────────────────────────────────────────────────
  *  SECURITY NOTE
- *  Everything in this file runs in the browser, so it can be read and
- *  changed by anyone using the app. Role and approval checks here (and in
- *  the route guards) only decide what the UI shows. The server MUST verify
- *  the session, the user's role and the account's approval status on every
- *  request before reading or writing data.
+ *  Passwords and sessions are handled by Supabase Auth. Roles, approval
+ *  status and every read or write are checked in the database: row level
+ *  security and the account functions in supabase/migrations. The checks in
+ *  this file and in the route guards only decide what the UI shows.
  * ──────────────────────────────────────────────────────────────────────────
  */
+
+/**
+ * Account lifecycle:
+ *
+ *   register ─▶ pending ─┬─ approve ─▶ approved ◀─ restore ─┐
+ *                        │                 └── disable ─▶ disabled
+ *                        └─ reject ──▶ rejected ── approve ─▶ approved
+ *
+ * Only `approved` accounts can sign in.
+ */
+export type AccountStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
+
+/** An account or access request (a row of `profiles`). */
+export interface AccountSummary {
+  id: string;
+  /** Issued on approval ("Amx-E-004"); empty while the request is pending or rejected. */
+  employeeId: string;
+  name: string;
+  email: string;
+  mobile: string;
+  /** The role the account has (or will have, once approved). */
+  role: Role;
+  /** The role the person asked for when registering. */
+  requestedRole: Role;
+  status: AccountStatus;
+  requestedAt: string;
+  /** Last approve / reject / disable / restore decision. */
+  reviewedAt?: string;
+  /** Employee ID of the Super Admin who made that decision. */
+  reviewedBy?: string;
+  /** Rejection reason, shown to the applicant when they try to sign in. */
+  reviewNote?: string;
+}
 
 export interface User {
   id: string;
@@ -45,8 +75,9 @@ export interface RegisterInput {
 
 export type StaffMember = Pick<User, 'employeeId' | 'name' | 'role'>;
 
-/** Swap MockAuthService for an HTTP implementation of this interface. */
 export interface AuthService {
+  /** Resolves once a saved session has been checked. Render nothing that needs the user before this. */
+  ready(): Promise<void>;
   login(input: LoginInput): Promise<User>;
   logout(): Promise<void>;
   getCurrentUser(): User | null;
@@ -57,18 +88,23 @@ export interface AuthService {
   /** Files a new account request. The account cannot sign in until a Super Admin approves it. */
   register(input: RegisterInput): Promise<void>;
 
+  /** Loads staff names, and every account for a Super Admin (called by the workspace loader). */
+  loadDirectory(): Promise<void>;
+  /** Applies a live change to a profile (from the workspace's Realtime channel). */
+  applyProfileChange(change: Change): void;
+
   // ── Super Admin only ────────────────────────────────────────────────
   /** Every account and request (empty for anyone but a Super Admin). Stable between changes. */
   listAccounts(): AccountSummary[];
-  /** Notifies when any account changes. */
+  /** Notifies when the signed-in user or any account changes. */
   subscribeAccounts(listener: () => void): () => void;
-  /** The employee ID the next approval will issue. */
+  /** The employee ID the next approval should issue. */
   peekNextEmployeeId(): string;
   /** pending | rejected → approved, with the final role. Issues an employee ID. */
   approveAccount(id: string, role: RequestableRole): Promise<AccountSummary>;
   /** pending → rejected. The reason is shown to the applicant at sign-in. */
   rejectAccount(id: string, reason: string): Promise<AccountSummary>;
-  /** approved → disabled. Signs the person out everywhere. */
+  /** approved → disabled. Their access stops at once; their records stay. */
   disableAccount(id: string): Promise<AccountSummary>;
   /** disabled → approved. */
   restoreAccount(id: string): Promise<AccountSummary>;
@@ -90,7 +126,9 @@ export type AuthErrorCode =
   /** Registration: the input failed validation (`detail` says why). */
   | 'validation'
   /** The signed-in user may not do this, or the account is in the wrong state. */
-  | 'forbidden';
+  | 'forbidden'
+  /** The server can't be reached or is refusing for now (`detail` says why). */
+  | 'unavailable';
 
 export class AuthError extends Error {
   constructor(
@@ -102,7 +140,7 @@ export class AuthError extends Error {
   }
 }
 
-// ── Shared validation (the server must repeat these checks) ────────────
+// ── Shared validation (Supabase Auth repeats the password rules) ───────
 
 export const PASSWORD_RULES: { id: string; label: string; test: (pw: string) => boolean }[] = [
   { id: 'length', label: 'At least 8 characters', test: (pw) => pw.length >= 8 },
@@ -115,189 +153,308 @@ export const isStrongPassword = (pw: string) => PASSWORD_RULES.every((r) => r.te
 
 // ────────────────────────────────────────────────────────────────────────
 
-const SESSION_KEY = 'aamwala:session';
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 const EMPTY: AccountSummary[] = [];
+const OFFLINE = 'Can’t reach the server. Check your internet connection and try again.';
 
-class MockAuthService implements AuthService {
-  private toUser(account: Account | undefined): User | null {
-    if (!account || account.status !== 'approved') return null;
-    const { id, employeeId, name, email, mobile, role } = account;
-    return { id, employeeId, name, email, mobile, role };
+interface ApiError {
+  message?: string;
+  code?: string;
+  status?: number;
+}
+
+/** A sign-in or sign-up failure that isn't about the details typed. */
+function unavailable(error: unknown): AuthError {
+  const e = (error ?? {}) as ApiError;
+  if (e.status === 429 || e.code === 'over_request_rate_limit') {
+    return new AuthError('unavailable', 'Too many attempts. Wait a few minutes and try again.');
+  }
+  if (!e.status || isNetworkError(e.message)) return new AuthError('unavailable', OFFLINE);
+  return new AuthError('unavailable', 'Sign-in isn’t available right now. Please try again shortly.');
+}
+
+// The account functions raise these with a message written for the Super Admin.
+const EXPLAINED_CODES = new Set(['42501', 'P0002', '55000', '22023']);
+
+function rpcFailure(error: ApiError): AuthError {
+  if (isNetworkError(error.message)) return new AuthError('unavailable', OFFLINE);
+  return new AuthError('forbidden', EXPLAINED_CODES.has(error.code ?? '') ? error.message : 'Please try again.');
+}
+
+function toSummary(row: Record<string, unknown>): AccountSummary {
+  const a = fromRow<AccountSummary>(row);
+  return { ...a, employeeId: a.employeeId ?? '' };
+}
+
+const toUser = ({ id, employeeId, name, email, mobile, role }: AccountSummary): User => ({
+  id,
+  employeeId,
+  name,
+  email,
+  mobile,
+  role,
+});
+
+const staffFrom = (accounts: AccountSummary[]): StaffMember[] =>
+  accounts
+    .filter((a) => a.status === 'approved' && a.employeeId)
+    .sort((a, b) => a.employeeId.localeCompare(b.employeeId))
+    .map(({ employeeId, name, role }) => ({ employeeId, name, role }));
+
+class SupabaseAuthService implements AuthService {
+  private user: User | null = null;
+  private accounts: AccountSummary[] = EMPTY;
+  private staff: StaffMember[] = [];
+  private readonly listeners = new Set<() => void>();
+  private readonly restored: Promise<void>;
+
+  constructor() {
+    this.restored = this.restore();
+    // Signed out here, in another tab, or because the session was revoked.
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') this.clear();
+    });
   }
 
-  private readSession(): { userId: string } | null {
+  private emit() {
+    this.listeners.forEach((l) => l());
+  }
+
+  private clear() {
+    if (!this.user && this.accounts === EMPTY && !this.staff.length) return;
+    this.user = null;
+    this.accounts = EMPTY;
+    this.staff = [];
+    this.emit();
+  }
+
+  private async endSession() {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }
+
+  private async fetchProfile(id: string): Promise<AccountSummary | null> {
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data ? toSummary(data) : null;
+  }
+
+  /** Picks up a saved session, if its account is still approved. */
+  private async restore() {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY) ?? localStorage.getItem(SESSION_KEY);
-      return raw ? (JSON.parse(raw) as { userId: string }) : null;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return;
+      const profile = await this.fetchProfile(data.session.user.id);
+      if (profile?.status === 'approved') this.user = toUser(profile);
+      else if (profile) await this.endSession();
     } catch {
-      return null;
+      // Offline or the server is down: show the sign-in page. The saved session is kept.
     }
   }
 
-  /** Throws unless a Super Admin is signed in. */
-  private requireSuperAdmin(): User {
-    const me = this.getCurrentUser();
-    if (!me || me.role !== 'super_admin') throw new AuthError('forbidden', 'Only the Super Admin can manage accounts.');
-    return me;
+  private isSuperAdmin() {
+    return this.user?.role === 'super_admin';
   }
 
-  /** Loads an account and checks it is in one of the allowed states. */
-  private target(id: string, allowed: AccountStatus[]): Account {
-    const account = accountStore.get(id);
-    if (!account) throw new AuthError('forbidden', 'That account no longer exists.');
-    if (!allowed.includes(account.status)) {
-      throw new AuthError('forbidden', 'This account has changed since you opened it. Refresh and try again.');
-    }
-    return account;
+  private requireSuperAdmin() {
+    if (!this.isSuperAdmin()) throw new AuthError('forbidden', 'Only the Super Admin can manage accounts.');
   }
 
-  private review(me: User, patch: Partial<Account>) {
-    return { ...patch, reviewedAt: new Date().toISOString(), reviewedBy: me.employeeId };
+  private upsertAccount(account: AccountSummary) {
+    if (!this.isSuperAdmin()) return;
+    const i = this.accounts.findIndex((a) => a.id === account.id);
+    this.accounts = i === -1 ? [...this.accounts, account] : this.accounts.map((a, j) => (j === i ? account : a));
+    this.staff = staffFrom(this.accounts);
   }
 
-  private summary(account: Account): AccountSummary {
-    return accountStore.summaries().find((s) => s.id === account.id)!;
+  ready() {
+    return this.restored;
   }
 
   // ── Session ───────────────────────────────────────────────────────────
 
   async login({ email, password, role, remember }: LoginInput): Promise<User> {
-    await wait(900); // simulate network latency
-    const account = accountStore.findByEmail(email);
-    // One generic error for an unknown email, a wrong password or the wrong role.
-    if (!account || !verifyPassword(password, account.credential) || account.role !== role) {
+    setRememberSession(remember);
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    if (error) {
+      // One generic error for an unknown email or a wrong password.
+      if (error.code === 'invalid_credentials' || error.status === 400) throw new AuthError('invalid');
+      throw unavailable(error);
+    }
+
+    let profile: AccountSummary | null;
+    try {
+      profile = await this.fetchProfile(data.user.id);
+    } catch (err) {
+      await this.endSession();
+      throw unavailable(err);
+    }
+    // The wrong role gets the same message as a wrong password.
+    if (!profile || profile.role !== role) {
+      await this.endSession();
       throw new AuthError('invalid');
     }
     // The approval status is only revealed to someone who proved the password.
-    if (account.status === 'pending') throw new AuthError('pending');
-    if (account.status === 'rejected') throw new AuthError('rejected', account.reviewNote);
-    if (account.status === 'disabled') throw new AuthError('disabled');
-
-    const session = JSON.stringify({ userId: account.id, issuedAt: Date.now() });
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(SESSION_KEY);
-    (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, session);
-    return this.toUser(account)!;
+    if (profile.status !== 'approved') {
+      await this.endSession();
+      throw new AuthError(profile.status, profile.status === 'rejected' ? profile.reviewNote : undefined);
+    }
+    this.user = toUser(profile);
+    return this.user;
   }
 
   async logout() {
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(SESSION_KEY);
+    await this.endSession();
+    this.clear();
   }
 
   /** Null when signed out, or when the account has since been disabled or removed. */
   getCurrentUser(): User | null {
-    const session = this.readSession();
-    return session ? this.toUser(accountStore.get(session.userId)) : null;
+    return this.user;
   }
 
   async updateProfile(patch: Pick<User, 'name' | 'mobile'>): Promise<User> {
-    await wait(500);
-    const current = this.getCurrentUser();
-    if (!current) throw new AuthError('forbidden', 'Not signed in');
-    return this.toUser(accountStore.update(current.id, { name: patch.name, mobile: patch.mobile }))!;
+    if (!this.user) throw new AuthError('forbidden', 'Not signed in');
+    const { data, error } = await supabase.rpc('update_my_profile', { p_name: patch.name, p_mobile: patch.mobile });
+    if (error) throw rpcFailure(error);
+    const account = toSummary(data);
+    this.user = toUser(account);
+    this.upsertAccount(account);
+    this.emit();
+    return this.user;
   }
 
   listStaff(): StaffMember[] {
-    return accountStore
-      .summaries()
-      .filter((a) => a.status === 'approved')
-      .map(({ employeeId, name, role }) => ({ employeeId, name, role }));
+    return this.staff;
   }
 
   // ── Registration ──────────────────────────────────────────────────────
 
   async register(input: RegisterInput): Promise<void> {
-    await wait(900);
     const name = input.name.trim();
     const email = input.email.trim().toLowerCase();
-    if (!name || !email || !input.mobile.trim()) throw new AuthError('validation', 'Fill in every field.');
+    const mobile = input.mobile.trim();
+    if (!name || !email || !mobile) throw new AuthError('validation', 'Fill in every field.');
     if (!REQUESTABLE_ROLES.includes(input.role)) throw new AuthError('validation', 'Choose Admin or User.');
     if (!isStrongPassword(input.password)) throw new AuthError('validation', 'Choose a stronger password.');
-    if (accountStore.findByEmail(email)) throw new AuthError('email_taken');
 
-    accountStore.insert({
-      employeeId: '',
-      name,
+    // With email confirmation off, signing up also signs the person in. A
+    // pending account can't use the app, so that session stays in this tab
+    // and is ended straight away. The database files the request as pending.
+    setRememberSession(false);
+    const { data, error } = await supabase.auth.signUp({
       email,
-      mobile: input.mobile.trim(),
-      role: input.role,
-      requestedRole: input.role,
-      status: 'pending',
-      requestedAt: new Date().toISOString(),
-      credential: hashPassword(input.password),
+      password: input.password,
+      options: { data: { name, mobile, requested_role: input.role } },
     });
+    if (error) {
+      if (error.code === 'user_already_exists' || error.code === 'email_exists') throw new AuthError('email_taken');
+      if (error.code === 'weak_password') throw new AuthError('validation', 'Choose a stronger password.');
+      if (error.code === 'email_address_invalid') throw new AuthError('validation', 'Enter a valid email address.');
+      if (error.code === 'signup_disabled') {
+        throw new AuthError('validation', 'New account requests are closed. Contact your Super Admin.');
+      }
+      throw unavailable(error);
+    }
+    if (data.session) await this.endSession();
+  }
+
+  // ── Directory ─────────────────────────────────────────────────────────
+
+  async loadDirectory() {
+    if (!this.user) return;
+    if (this.isSuperAdmin()) {
+      const { data, error } = await supabase.from('profiles').select('*').order('requested_at');
+      if (error) throw error;
+      this.accounts = data.map(toSummary);
+      this.staff = staffFrom(this.accounts);
+    } else {
+      const { data, error } = await supabase.rpc('list_staff');
+      if (error) throw error;
+      this.staff = ((data ?? []) as { employee_id: string; name: string; role: Role }[]).map((r) => ({
+        employeeId: r.employee_id,
+        name: r.name,
+        role: r.role,
+      }));
+    }
+    this.emit();
+  }
+
+  applyProfileChange(change: Change) {
+    if (change.eventType === 'DELETE') {
+      const id = (change.old as { id?: string }).id;
+      if (id && this.isSuperAdmin()) {
+        this.accounts = this.accounts.filter((a) => a.id !== id);
+        this.staff = staffFrom(this.accounts);
+      }
+    } else {
+      const account = toSummary(change.new);
+      if (account.id === this.user?.id && account.status !== 'approved') {
+        // Disabled by the Super Admin: sign out here at once.
+        void this.endSession();
+        this.clear();
+        return;
+      }
+      if (account.id === this.user?.id) this.user = toUser(account);
+      this.upsertAccount(account);
+    }
+    this.emit();
   }
 
   // ── Super Admin ───────────────────────────────────────────────────────
 
   listAccounts(): AccountSummary[] {
-    return this.getCurrentUser()?.role === 'super_admin' ? accountStore.summaries() : EMPTY;
+    return this.isSuperAdmin() ? this.accounts : EMPTY;
   }
 
   subscribeAccounts(listener: () => void) {
-    return accountStore.subscribe(listener);
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   peekNextEmployeeId() {
-    return accountStore.nextEmployeeId();
+    return peekNext(
+      'Amx-E',
+      this.accounts.map((a) => a.employeeId),
+    );
+  }
+
+  /** Runs one of the database's account functions and applies the result. */
+  private async review(fn: string, args: Record<string, unknown>): Promise<AccountSummary> {
+    this.requireSuperAdmin();
+    const { data, error } = await supabase.rpc(fn, args);
+    if (error) throw rpcFailure(error);
+    const account = toSummary(data);
+    this.upsertAccount(account);
+    this.emit();
+    return account;
   }
 
   async approveAccount(id: string, role: RequestableRole): Promise<AccountSummary> {
-    await wait(400);
-    const me = this.requireSuperAdmin();
     if (!REQUESTABLE_ROLES.includes(role)) throw new AuthError('forbidden', 'Approve as Admin or User.');
-    const account = this.target(id, ['pending', 'rejected']);
-    const updated = accountStore.update(
-      account.id,
-      this.review(me, {
-        status: 'approved',
-        role,
-        employeeId: account.employeeId || accountStore.nextEmployeeId(),
-        reviewNote: undefined,
-      }),
-    );
-    return this.summary(updated);
+    return this.review('approve_account', { p_id: id, p_role: role });
   }
 
   async rejectAccount(id: string, reason: string): Promise<AccountSummary> {
-    await wait(400);
-    const me = this.requireSuperAdmin();
-    const account = this.target(id, ['pending']);
-    const updated = accountStore.update(
-      account.id,
-      this.review(me, { status: 'rejected', reviewNote: reason.trim() || undefined }),
-    );
-    return this.summary(updated);
+    return this.review('reject_account', { p_id: id, p_reason: reason });
   }
 
   async disableAccount(id: string): Promise<AccountSummary> {
-    await wait(400);
-    const me = this.requireSuperAdmin();
-    const account = this.target(id, ['approved']);
-    if (account.id === me.id) throw new AuthError('forbidden', 'You can’t disable your own account.');
-    if (account.role === 'super_admin') throw new AuthError('forbidden', 'Super Admin accounts can’t be disabled here.');
-    const updated = accountStore.update(account.id, this.review(me, { status: 'disabled' }));
-    return this.summary(updated);
+    if (id === this.user?.id) throw new AuthError('forbidden', 'You can’t disable your own account.');
+    return this.review('disable_account', { p_id: id });
   }
 
   async restoreAccount(id: string): Promise<AccountSummary> {
-    await wait(400);
-    const me = this.requireSuperAdmin();
-    const account = this.target(id, ['disabled']);
-    const updated = accountStore.update(account.id, this.review(me, { status: 'approved' }));
-    return this.summary(updated);
+    return this.review('restore_account', { p_id: id });
   }
 
   async deleteRequest(id: string): Promise<void> {
-    await wait(300);
     this.requireSuperAdmin();
-    const account = this.target(id, ['pending', 'rejected']);
-    accountStore.remove(account.id);
+    const { error } = await supabase.rpc('delete_request', { p_id: id });
+    if (error) throw rpcFailure(error);
+    this.accounts = this.accounts.filter((a) => a.id !== id);
+    this.emit();
   }
 }
 
-export const authService: AuthService = new MockAuthService();
+export const authService: AuthService = new SupabaseAuthService();

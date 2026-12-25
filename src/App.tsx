@@ -4,11 +4,13 @@ import { MotionConfig } from 'motion/react';
 import { AuthProvider } from './auth/AuthContext';
 import { HomeRedirect, RequireAuth, RequireRole } from './auth/guards';
 import { SplitTransitionProvider } from './components/effects/MangoSplitTransition';
+import { WorkspaceGate } from './components/layout/WorkspaceGate';
 import { SceneProvider } from './components/scene/SceneContext';
 import { ToastProvider } from './components/ui/Toast';
 import { RipeningLoader } from './components/ui/RipeningLoader';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
+import { isSupabaseConfigured } from './lib/supabase';
 
 // The signed-in shell (sidebar, top bar, module icons) loads after sign-in, keeping the login page light.
 const AppLayout = lazy(() => import('./components/layout/AppLayout').then((m) => ({ default: m.AppLayout })));
@@ -26,14 +28,30 @@ function FullPageLoader() {
   );
 }
 
+/** Shown when .env.local is missing (see .env.example and README → Backend). */
+function NotConfigured() {
+  return (
+    <main className="paper grid min-h-dvh place-items-center px-4 text-center">
+      <div className="max-w-md">
+        <h1 className="font-display text-[30px] font-semibold text-ink">Database not connected</h1>
+        <p className="mt-3 text-[15px] font-medium text-ink-soft">
+          Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local (copy .env.example), then restart the
+          dev server.
+        </p>
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
+  if (!isSupabaseConfigured) return <NotConfigured />;
   return (
     // reducedMotion="user": with prefers-reduced-motion, Motion skips transform
     // animations and keeps opacity fades. CSS animations are handled in index.css.
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <SceneProvider>
-        <AuthProvider>
+        <AuthProvider fallback={<FullPageLoader />}>
           <ToastProvider>
             <SplitTransitionProvider>
               <Suspense fallback={<FullPageLoader />}>
@@ -43,7 +61,9 @@ export default function App() {
                   <Route
                     element={
                       <RequireAuth>
-                        <AppLayout />
+                        <WorkspaceGate fallback={<FullPageLoader />}>
+                          <AppLayout />
+                        </WorkspaceGate>
                       </RequireAuth>
                     }
                   >

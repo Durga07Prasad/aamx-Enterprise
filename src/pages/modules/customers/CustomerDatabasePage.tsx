@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, Pencil, Search, Trash, UserPlus, Users } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { useCollection } from '../../../data/db';
+import { describeSaveError, useCollection } from '../../../data/db';
 import { customersRepo } from '../../../data/repos';
 import type { Customer } from '../../../data/types';
 import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../components/ui/layout';
@@ -28,6 +28,7 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
   const [viewing, setViewing] = useState<Customer | null>(null);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState<Customer | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const sorted = useMemo(() => [...customers].sort(byStatusThenId), [customers]);
   const q = query.trim().toLowerCase();
@@ -208,13 +209,20 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
             everywhere. This can’t be undone. To keep their history, mark them inactive instead.
           </>
         }
+        busy={removing}
         onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) {
-            customersRepo.remove(deleting.id);
+        onConfirm={async () => {
+          if (!deleting) return;
+          setRemoving(true);
+          try {
+            await customersRepo.remove(deleting.id);
             toast({ title: `Customer ${deleting.id} deleted`, tone: 'info' });
+          } catch (err) {
+            toast({ tone: 'error', title: 'Could not delete', description: describeSaveError(err) });
+          } finally {
+            setRemoving(false);
+            setDeleting(null);
           }
-          setDeleting(null);
         }}
       />
     </motion.div>

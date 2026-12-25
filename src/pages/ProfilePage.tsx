@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, BadgeCheck, Lock, Pencil, Save, X } from 'lucide-react';
 import { useAuth, useUser } from '../auth/AuthContext';
+import { AuthError } from '../auth/authService';
 import { ROLE_HOME, ROLE_META } from '../auth/roles';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
 import { Field, TextInput } from '../components/ui/form';
@@ -41,6 +42,12 @@ export default function ProfilePage() {
       await updateProfile({ name: name.trim(), mobile: mobile.trim() });
       toast({ title: 'Profile updated' });
       setEditing(false);
+    } catch (err) {
+      toast({
+        tone: 'error',
+        title: 'Could not save',
+        description: err instanceof AuthError && err.detail ? err.detail : 'Please try again.',
+      });
     } finally {
       setSaving(false);
     }

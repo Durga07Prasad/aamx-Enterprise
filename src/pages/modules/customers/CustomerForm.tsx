@@ -12,7 +12,7 @@ import { useToast } from '../../../components/ui/Toast';
 import { FormActionBar, FormSection } from '../shared';
 import { focusFirstError, isEmail, isGST, isMobile, required, type Errors } from '../../../lib/validate';
 import { parseAmount } from '../../../lib/format';
-import { StorageFullError } from '../../../data/db';
+import { describeSaveError } from '../../../data/db';
 
 interface Draft {
   companyName: string;
@@ -98,8 +98,9 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
     if (errors[key]) setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const found = validate(draft);
     setErrors(found);
     if (Object.keys(found).length) {
@@ -121,8 +122,8 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
     };
     try {
       const saved = initial
-        ? customersRepo.update(initial.id, data)
-        : customersRepo.create({ ...data, createdBy: user.employeeId });
+        ? await customersRepo.update(initial.id, data)
+        : await customersRepo.create({ ...data, createdBy: user.employeeId });
       toast({
         title: initial ? `Customer ${saved.id} updated` : `Customer ${saved.id} created`,
         description: saved.companyName,
@@ -133,7 +134,7 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
       }
       onSaved?.(saved);
     } catch (err) {
-      toast({ tone: 'error', title: 'Could not save', description: err instanceof StorageFullError ? err.message : 'Please try again.' });
+      toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
     }

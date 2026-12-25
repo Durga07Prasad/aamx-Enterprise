@@ -136,6 +136,8 @@ export default function LoginPage() {
         fail(`Your account request wasn’t approved.${reason} Contact your Super Admin if you think this is a mistake.`);
       } else if (code === 'disabled') {
         fail('This account has been disabled by the Super Admin. Contact them to restore your access.');
+      } else if (code === 'unavailable') {
+        fail(err instanceof AuthError && err.detail ? err.detail : 'Sign-in isn’t available right now. Please try again shortly.');
       } else {
         fail(`Those details don’t match a ${meta.label} account. Check them and try again.`);
       }

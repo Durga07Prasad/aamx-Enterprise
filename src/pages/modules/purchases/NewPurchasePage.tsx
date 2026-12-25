@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { FileImage, ImagePlus, Package, Plus, RotateCcw, Save, Trash, Truck, Wallet, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { StorageFullError, useCollection } from '../../../data/db';
+import { describeSaveError, useCollection } from '../../../data/db';
+import { uploadBillPhoto } from '../../../data/bills';
 import { agentsRepo, purchasesRepo } from '../../../data/repos';
 import { PAYMENT_STATUSES, type PaymentStatus, type PurchaseItem } from '../../../data/types';
 import { Field, FieldError, ReadonlyValue, SelectInput, TextInput } from '../../../components/ui/form';
@@ -108,8 +109,9 @@ export default function NewPurchasePage({ mod }: ModuleProps) {
     setErrors({});
   };
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) {
@@ -119,7 +121,9 @@ export default function NewPurchasePage({ mod }: ModuleProps) {
     }
     setSaving(true);
     try {
-      const saved = purchasesRepo.create({
+      // the bill photo goes to private storage; the purchase keeps its path
+      const invoiceImage = draft.invoiceImage ? await uploadBillPhoto(draft.invoiceImage) : undefined;
+      const saved = await purchasesRepo.create({
         date: today.toISOString(),
         agentId: draft.agentId,
         factoryName: agent!.factoryName,
@@ -130,14 +134,14 @@ export default function NewPurchasePage({ mod }: ModuleProps) {
         amountPaid: paid,
         paymentStatus: draft.paymentStatus as PaymentStatus,
         balancePayable: draft.paymentStatus === 'Paid' ? 0 : balance,
-        invoiceImage: draft.invoiceImage,
+        invoiceImage,
         createdBy: user.employeeId,
       });
       toast({ title: `Purchase ${saved.id} saved`, description: `${saved.factoryName} · ${formatINR(saved.totalAmount)}` });
       reset();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
-      toast({ tone: 'error', title: 'Could not save', description: err instanceof StorageFullError ? err.message : 'Please try again.' });
+      toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
     }

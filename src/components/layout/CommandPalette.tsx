@@ -37,7 +37,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const all = useMemo<Item[]>(() => {
     const base: Item[] = [
       { key: 'home', label: 'Overview', hint: 'Your dashboard', group: 'Go to', to: ROLE_HOME[user.role], icon: LayoutDashboard },
-      { key: 'profile', label: 'My profile', hint: 'Name, mobile and password', group: 'Go to', to: '/profile', icon: UserIcon },
+      { key: 'profile', label: 'My profile', hint: 'Your name and mobile number', group: 'Go to', to: '/profile', icon: UserIcon },
     ];
     const mods = modulesFor(user.role).map<Item>((m) => ({
       key: m.slug,

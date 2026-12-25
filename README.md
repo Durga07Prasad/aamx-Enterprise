@@ -3,7 +3,7 @@
 The private workspace for AamX Enterprises: purchases, vouchers, customers,
 agents and ledgers, behind a time-of-day mango orchard sign-in.
 
-React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · GSAP (lazy) · three.js (lazy) · React Router 7
+React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · GSAP (lazy) · three.js (lazy) · React Router 7 · Supabase (Postgres, Auth, Storage, Realtime)
 
 The look, motion and performance rules live in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) —
 read it (or paste it into an AI session) before changing the design.
@@ -12,24 +12,39 @@ read it (or paste it into an AI session) before changing the design.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in the Supabase URL and publishable key
 npm run dev        # http://localhost:5173
 npm run build      # type-check + production build into dist/
 npm run preview    # serve the production build
 ```
 
-## Demo sign-in (development only)
+## Sign-in
 
-The app has no backend yet. A mock auth service accepts these accounts.
-**Remove them before going live** (`src/auth/mockAccounts.ts`).
+Accounts live in Supabase Auth; there are no built-in logins. Everyone,
+the owner included, starts with **Request access** on the sign-in card.
 
-| Role        | Email                | Password       | Lands on       |
-| ----------- | -------------------- | -------------- | -------------- |
-| Super Admin | superadmin@aamx.in   | Mango@Super1   | `/super-admin` |
-| Admin       | admin@aamx.in        | Mango@Admin1   | `/admin`       |
-| User (team) | staff@aamx.in        | Mango@Staff1   | `/dashboard`   |
+**The first Super Admin** (once per project):
 
-Pick the matching role on the sign-in card. A correct email and password with
-the wrong role is rejected, with the same message as any other failed sign-in.
+1. On the sign-in card choose *Request access* and register with the owner's
+   email and a strong password (any account type).
+2. Promote that account, in the Supabase dashboard's SQL Editor or with the CLI:
+
+   ```sql
+   select private.promote_super_admin('owner@example.com');
+   ```
+
+   ```bash
+   npx supabase db query --remote=<project-ref> --yes "select private.promote_super_admin('owner@example.com')"
+   ```
+
+3. Sign in with **Super Admin** selected. The account gets employee ID
+   `Amx-E-001` and lands on `/super-admin`.
+
+After that, Admins and Team members use **Request access** and the Super Admin
+approves them (see below). Pick the matching role on the sign-in card: a
+correct email and password with the wrong role is rejected, with the same
+message as any other failed sign-in. *Keep me signed in* keeps the session in
+this browser; unticked, it ends when the tab closes.
 
 ## Account approval
 
@@ -60,9 +75,9 @@ register ─▶ pending ─┬─ approve ─▶ approved ◀─ restore ─┐
                      └─ reject ──▶ rejected ── approve ─▶ approved
 ```
 
-> Until a backend exists, accounts live in the browser's `localStorage`, so a
-> request is only visible to a Super Admin using the **same browser**. Connect
-> the API (below) before relying on this across devices.
+Requests, approvals and status changes are stored in Supabase and appear
+live on every device. A disabled person is signed out within a moment, and
+from then on the database refuses all their requests.
 
 ## Preview the orchard scenes
 
@@ -93,9 +108,12 @@ Opening another role's dashboard redirects to your own; signed-out visitors go
 to `/login`. Voucher **edit** and **delete** rights for non-owners are set by
 the Super Admin in *Voucher Management → Voucher settings*.
 
-> **Security:** every check in this app runs in the browser and only decides
-> what the UI shows. The server must verify the session and the user's role on
-> every request.
+> **Security:** the checks in the browser only decide what the UI shows. The
+> rules that matter are enforced by the database (row level security, below):
+> only approved accounts can read anything, Team members can add entries but
+> not edit or delete them, only Admins and the Super Admin can edit or delete
+> customers, only the Super Admin can approve accounts or change voucher
+> access, and invoices can't be edited or deleted by anyone.
 
 ## What is built
 
@@ -112,14 +130,14 @@ the Super Admin in *Voucher Management → Voucher settings*.
 | Accounts & Approvals | Built: approve / reject access requests, choose the role, disable / restore accounts, audit of who decided |
 | All other modules | "Coming soon" page listing what each will do |
 
-New Products is still pending, so the purchase product list is seeded with a
-few products (`src/data/repos.ts`).
+New Products is still pending, so the database starts with a few products
+(`Amx-PR-001`…`007`, seeded by the migration).
 
 ## Project layout
 
 ```
 src/
-  auth/        roles, mock auth service (swap for your API), context, route guards
+  auth/        roles, Supabase auth service (sign-in, requests, approvals), context, route guards
   components/
     brand/     AamX Enterprises wordmark, mango mark, role icons (all hand-drawn SVG)
     motion/    Magnetic, TiltCard, SplitReveal (GSAP), ScrollProgress, MaskReveal, GoldWave
@@ -129,36 +147,57 @@ src/
     layout/    app shell: sidebar, top bar, ⌘K command palette, ambient backdrop, page transitions
     dashboard/ stat cards, module grid, greeting banner
     ui/        AamwalaButton, form fields, sheet, dialogs, toasts, print
-  data/        record types + local repositories (swap for API calls)
-  lib/         motion.ts (tokens), gsap.ts (lazy loader), scenes.ts, modules.ts, formatting, validation
-docs/          MASTER_PROMPT.md — design, motion and performance spec
+  data/        record types, repositories (one Supabase table each), workspace loader + live sync, bill photos
+  lib/         supabase.ts (client), motion.ts (tokens), gsap.ts (lazy loader), scenes.ts, modules.ts, formatting, validation
   pages/       login, dashboards, profile, modules/*
+supabase/
+  config.jsonc auth settings pushed to the project (password rules, no confirmation email, site URL)
+  migrations/  the database: tables, row level security, numbering, account functions, storage, realtime
+docs/          MASTER_PROMPT.md — design, motion and performance spec
 ```
 
-## Connecting a real backend
+## Backend (Supabase)
 
-- **Auth:** implement the `AuthService` interface in `src/auth/authService.ts`
-  with HTTP calls and export it as `authService`. The server must own the
-  account table and enforce, on every request:
-  - `POST /auth/register` creates a `pending` account (roles `admin` / `user`
-    only; email unique; hash passwords with Argon2id or bcrypt).
-  - `POST /auth/login` refuses anything but `approved` accounts.
-  - `GET /accounts`, `POST /accounts/:id/approve|reject|disable|restore`,
-    `DELETE /accounts/:id` are Super Admin only, and check the account's
-    current status before changing it.
-  - Disabling an account revokes its existing sessions.
-  Then delete `src/auth/mockAccounts.ts`, `accountStore.ts` and
-  `passwordHash.ts`.
-- **Data:** `src/data/db.ts` stores records in the browser (`localStorage`).
-  Replace `createCollection` with API calls; pages use `list / get / create /
-  update / remove / peekNextId` only. Record IDs should be issued by the server.
-- **Demo data:** seeded on first run. Clear it in the browser console with
-  `localStorage.clear()`.
+The data lives in the Supabase project **aamx-enterprise** (region Mumbai,
+`ap-south-1`).
+
+- **Settings:** `.env.local` (never committed) holds `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_PUBLISHABLE_KEY`, from the dashboard's *Project Settings → API
+  Keys*. The publishable key is meant for browsers; the data is protected by
+  row level security, not by hiding the key. Never put a `sb_secret_…` or
+  `service_role` key in this app.
+- **Auth:** email and password (8+ characters with upper and lower case and a
+  number). There is no confirmation email: an account can't do anything until
+  the Super Admin approves it. Sign-up creates a `profiles` row with status
+  `pending`; approving, rejecting, disabling, restoring and deleting requests
+  run as database functions that check the caller is the Super Admin and that
+  the account is still in the expected state.
+- **Records:** one table per record type (`customers`, `agents`, `products`,
+  `purchases`, `vouchers`, `invoices`, plus `settings`). The database issues
+  every number (`Amx-C-001`, `Amx-INV-001`, `Amx-E-001`…) inside the save, so
+  numbers never repeat and invoices have no gaps. It also sets `createdAt` and
+  `createdBy` from the signed-in account; the browser can't forge them.
+  Voucher numbers are typed by hand and unique regardless of case. A customer
+  with invoices, or an agent with purchases, can't be deleted.
+- **Bill photos** go to the private `bills` Storage bucket (signed-in staff
+  only); a purchase keeps the photo's path.
+- **Live updates:** after sign-in the app reads every table once
+  (`src/data/workspace.ts`) and keeps it current over Realtime, so a record saved
+  on one device appears on the others without a reload.
+- **Changing the schema:** add a migration with `npx supabase migration new <name>`,
+  write the SQL, then `npx supabase db push --remote=<project-ref> --dry-run` and,
+  once it looks right, the same without `--dry-run`. Never edit a migration that
+  has already been pushed.
 
 ## Deploying
 
 This is a single-page app: configure the host to serve `index.html` for every
 path (e.g. Netlify `_redirects`: `/* /index.html 200`).
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as build-time
+environment variables on the host. Then add the live address to
+`site_url` / `additional_redirect_urls` in `supabase/config.jsonc` and run
+`npx supabase config push --remote=<project-ref>`.
 
 ## Inside the workspace
 
@@ -174,7 +213,10 @@ path (e.g. Netlify `_redirects`: `/* /index.html 200`).
 ## Performance
 
 - Entry JavaScript is split into long-cached vendor chunks (`react`, `router`,
-  `motion`) plus the app; every route and module screen is lazy-loaded.
+  `motion`, `supabase` ~60 kB gzip) plus the app; every route and module
+  screen is lazy-loaded.
+- Records are read once after sign-in and then kept current over Realtime, so
+  moving between pages makes no further requests.
 - GSAP and three.js are never in the first load. three.js (~145 kB gzip) is
   only fetched on idle by desktops ≥ 1024px with > 4 CPU cores, WebGL 2 and no
   reduced-motion or data-saver preference; its render loop stops off-screen

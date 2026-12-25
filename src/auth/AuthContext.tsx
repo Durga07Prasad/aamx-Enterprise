@@ -24,16 +24,30 @@ const sameUser = (a: User | null, b: User | null) =>
   a === b ||
   (!!a && !!b && a.id === b.id && a.role === b.role && a.name === b.name && a.mobile === b.mobile && a.employeeId === b.employeeId);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => authService.getCurrentUser());
+/** `fallback` shows while a saved session is being checked. */
+export function AuthProvider({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
 
   const refresh = useCallback(() => {
     const next = authService.getCurrentUser();
     setUser((prev) => (sameUser(prev, next) ? prev : next));
   }, []);
 
-  // When an account changes (e.g. the Super Admin disables it, in this tab or
-  // another), re-check the session so a disabled user is signed out at once.
+  useEffect(() => {
+    let alive = true;
+    void authService.ready().then(() => {
+      if (!alive) return;
+      refresh();
+      setReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [refresh]);
+
+  // When an account changes (e.g. the Super Admin disables it, from any
+  // device), re-check the session so a disabled user is signed out at once.
   useEffect(() => authService.subscribeAccounts(refresh), [refresh]);
 
   const logout = useCallback(async () => {
@@ -48,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => ({ user, refresh, logout, updateProfile }), [user, refresh, logout, updateProfile]);
+  if (!ready) return <>{fallback}</>;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

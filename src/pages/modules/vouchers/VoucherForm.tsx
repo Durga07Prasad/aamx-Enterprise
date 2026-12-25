@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HandCoins, ReceiptText, RotateCcw, Save } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { DuplicateIdError, StorageFullError, useCollection } from '../../../data/db';
+import { DuplicateIdError, describeSaveError, useCollection } from '../../../data/db';
 import { agentsRepo, purchasesRepo, vouchersRepo } from '../../../data/repos';
 import { PAYMENT_MODES, VOUCHER_TYPES, type PaymentMode, type Voucher, type VoucherType } from '../../../data/types';
 import { Field, ReadonlyValue, SelectInput, TextInput } from '../../../components/ui/form';
@@ -96,8 +96,9 @@ export function VoucherForm({
     return e;
   };
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) return focusFirstError(prefix, found, ORDER);
@@ -121,8 +122,8 @@ export function VoucherForm({
     setSaving(true);
     try {
       const saved = initial
-        ? vouchersRepo.update(initial.id, data)
-        : vouchersRepo.create({ ...data, createdBy: user.employeeId }, { id: draft.number.trim() });
+        ? await vouchersRepo.update(initial.id, data)
+        : await vouchersRepo.create({ ...data, createdBy: user.employeeId }, { id: draft.number.trim() });
       toast({ title: `Voucher ${saved.id} ${initial ? 'updated' : 'saved'}`, description: `${saved.type} · ${formatINR(saved.amount)}` });
       if (!initial) {
         setDraft(blank());
@@ -135,7 +136,7 @@ export function VoucherForm({
         document.getElementById(id('number'))?.focus();
         return;
       }
-      toast({ tone: 'error', title: 'Could not save', description: err instanceof StorageFullError ? err.message : 'Please try again.' });
+      toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
     }
