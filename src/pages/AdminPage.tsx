@@ -7,6 +7,7 @@ import { DashboardHero } from '../components/dashboard/DashboardHero';
 import { StatCard } from '../components/dashboard/StatCard';
 import { ModuleGrid } from '../components/dashboard/ModuleGrid';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
+import { Magnetic } from '../components/motion/Magnetic';
 import { JuiceBar } from '../components/effects/Juice';
 import { EmptyState, Panel, StatusPill } from '../components/ui/layout';
 import { ShieldIcon } from '../components/brand/icons';
@@ -52,15 +53,18 @@ export default function AdminPage() {
       <DashboardHero
         eyebrow={
           <>
-            <ShieldIcon size={15} /> Admin <span className="opacity-60">·</span> {formatLongDate(now)}
+            <ShieldIcon size={15} /> Admin
           </>
         }
+        date={formatLongDate(now)}
         title={`${greeting()}, ${firstName(user.name)}`}
         subtitle="Today’s operations: purchases, stock and vouchers, all in one view."
       >
-        <AamwalaButton to={modulePath('new-purchase')} variant="primary" icon={<ShoppingCart className="size-[18px]" />}>
-          New purchase
-        </AamwalaButton>
+        <Magnetic>
+          <AamwalaButton to={modulePath('new-purchase')} variant="primary" icon={<ShoppingCart className="size-[18px]" />}>
+            New purchase
+          </AamwalaButton>
+        </Magnetic>
         <AamwalaButton to={modulePath('new-voucher')} variant="gold" icon={<HandCoins className="size-[18px]" />}>
           New voucher
         </AamwalaButton>

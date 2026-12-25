@@ -1,12 +1,12 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { LayoutDashboard, User as UserIcon, X } from 'lucide-react';
 import { usePendingAccountCount, useUser } from '../../auth/AuthContext';
 import { ROLE_HOME, ROLE_META } from '../../auth/roles';
 import { MODULE_GROUPS, modulePath, modulesFor } from '../../lib/modules';
 import { cn } from '../../lib/cn';
-import { ease } from '../../lib/motion';
+import { ease, SPRING } from '../../lib/motion';
 import { useLockBodyScroll } from '../../lib/hooks';
 import { Wordmark } from '../brand/Wordmark';
 import { ROLE_ICON } from '../brand/icons';
@@ -18,6 +18,8 @@ function NavItem({
   soon,
   end,
   count,
+  hovered,
+  onHover,
 }: {
   to: string;
   label: string;
@@ -26,29 +28,52 @@ function NavItem({
   end?: boolean;
   /** Items needing attention, e.g. account requests to review. */
   count?: number;
+  /** The pointer is over this item: show the hover pill here. */
+  hovered?: boolean;
+  onHover?: (to: string | null) => void;
 }) {
   return (
     <NavLink
       to={to}
       end={end}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(to)}
+      onFocus={() => onHover?.(null)}
       className={({ isActive }) =>
         cn(
           'group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-semibold outline-none transition-colors duration-200',
           'focus-visible:ring-2 focus-visible:ring-gold-soft',
-          isActive ? 'text-ink' : 'text-cream/80 hover:bg-white/[0.06] hover:text-cream',
+          isActive ? 'text-ink' : 'text-cream/80 hover:text-cream',
         )
       }
     >
       {({ isActive }) => (
         <>
+          {/* a soft pill that glides to whichever item the pointer is over */}
+          {hovered && !isActive && (
+            <motion.span
+              layoutId="sidebar-hover"
+              className="absolute inset-0 -z-0 rounded-xl bg-white/[0.07] ring-1 ring-inset ring-gold-soft/15"
+              transition={SPRING.pill}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+          )}
           {isActive && (
             <motion.span
               layoutId="sidebar-active"
-              className="absolute inset-0 -z-0 rounded-xl bg-[linear-gradient(100deg,#FFF3D6,#FFD27A)] shadow-[0_8px_20px_-12px_rgba(0,0,0,.6)]"
+              className="absolute inset-0 -z-0 rounded-xl bg-[linear-gradient(100deg,#FFF3D6,#FFD27A)] shadow-[0_8px_20px_-12px_rgba(0,0,0,.6),inset_0_1px_0_rgba(255,255,255,.7)]"
               transition={{ type: 'spring', stiffness: 380, damping: 32 }}
             />
           )}
-          <span className={cn('relative z-10 shrink-0', isActive ? 'text-leaf' : 'text-gold-soft/90')}>{icon}</span>
+          <span
+            className={cn(
+              'relative z-10 shrink-0 transition-transform duration-300 ease-juicy',
+              isActive ? 'text-leaf' : 'text-gold-soft/90 group-hover:translate-x-0.5 group-hover:scale-110',
+            )}
+          >
+            {icon}
+          </span>
           <span className="relative z-10 min-w-0 flex-1 truncate">{label}</span>
           {soon && (
             <span
@@ -76,6 +101,8 @@ function NavItem({
 
 function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
   const user = useUser();
+  const [hovered, setHovered] = useState<string | null>(null);
+  const hover = (to: string) => ({ hovered: hovered === to, onHover: setHovered });
   const meta = ROLE_META[user.role];
   const RoleIcon = ROLE_ICON[user.role];
   const mods = modulesFor(user.role);
@@ -97,9 +124,19 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <nav aria-label="Main" className="thin-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+      <nav
+        aria-label="Main"
+        className="thin-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-4"
+        onPointerLeave={() => setHovered(null)}
+      >
         <div className="space-y-0.5">
-          <NavItem to={ROLE_HOME[user.role]} label="Overview" icon={<LayoutDashboard className="size-[17px]" />} end />
+          <NavItem
+            to={ROLE_HOME[user.role]}
+            label="Overview"
+            icon={<LayoutDashboard className="size-[17px]" />}
+            end
+            {...hover(ROLE_HOME[user.role])}
+          />
         </div>
         {MODULE_GROUPS.map((g) => {
           const items = mods.filter((m) => m.group === g.id);
@@ -118,6 +155,7 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
                       icon={<Icon className="size-[17px]" />}
                       soon={m.status === 'soon'}
                       count={m.slug === 'accounts' ? pendingAccounts : undefined}
+                      {...hover(modulePath(m.slug))}
                     />
                   );
                 })}
@@ -127,10 +165,26 @@ function SidebarBody({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="border-t border-white/10 px-3 py-4">
-        <NavItem to="/profile" label="My profile" icon={<UserIcon className="size-[17px]" />} />
+      <div className="border-t border-white/10 px-3 py-4" onPointerLeave={() => setHovered(null)}>
+        <NavItem to="/profile" label="My profile" icon={<UserIcon className="size-[17px]" />} {...hover('/profile')} />
       </div>
     </div>
+  );
+}
+
+/** A faint gold hairline down the inner edge and warm light at the top. */
+function SidebarGlow() {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-px bg-gradient-to-b from-gold/0 via-gold/45 to-gold/0"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-[radial-gradient(80%_100%_at_30%_0%,rgba(255,210,122,.14),transparent)]"
+      />
+    </>
   );
 }
 
@@ -145,7 +199,11 @@ export function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose:
         className="fixed inset-y-0 left-0 z-40 hidden w-[284px] border-r border-gold/25 lg:block"
         style={{ background: SIDEBAR_BG }}
       >
-        <SidebarBody />
+        <SidebarGlow />
+        {/* its own layout group, so its sliding pills never jump to the mobile drawer's */}
+        <LayoutGroup id="sidebar-desktop">
+          <SidebarBody />
+        </LayoutGroup>
       </aside>
 
       <AnimatePresence>
@@ -177,7 +235,9 @@ export function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose:
               >
                 <X className="size-[18px]" />
               </button>
-              <SidebarBody onNavigate={onClose} />
+              <LayoutGroup id="sidebar-mobile">
+                <SidebarBody onNavigate={onClose} />
+              </LayoutGroup>
             </motion.aside>
           </div>
         )}

@@ -29,6 +29,24 @@ export function useMediaQuery(query: string) {
   return matches;
 }
 
+/**
+ * True on devices with a precise, hovering pointer (a mouse or trackpad).
+ * Pointer-driven effects (tilt, magnetism, parallax) are off on touch screens.
+ */
+export function useFinePointer() {
+  return useMediaQuery('(hover: hover) and (pointer: fine)');
+}
+
+/**
+ * The gate for pointer-driven motion: a mouse is present and the visitor has
+ * not asked for reduced motion.
+ */
+export function usePointerMotion() {
+  const fine = useFinePointer();
+  const reduce = useReducedMotion() ?? false;
+  return fine && !reduce;
+}
+
 /** Current time, refreshed every `intervalMs`. */
 export function useNow(intervalMs = 30_000) {
   const [now, setNow] = useState(() => new Date());

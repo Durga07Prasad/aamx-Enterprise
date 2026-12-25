@@ -7,6 +7,7 @@ import { DashboardHero } from '../components/dashboard/DashboardHero';
 import { StatCard } from '../components/dashboard/StatCard';
 import { ModuleGrid } from '../components/dashboard/ModuleGrid';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
+import { Magnetic } from '../components/motion/Magnetic';
 import { EmptyState, Panel } from '../components/ui/layout';
 import { MangoIcon } from '../components/brand/icons';
 import { ROLE_META } from '../auth/roles';
@@ -40,15 +41,18 @@ export default function UserDashboardPage() {
       <DashboardHero
         eyebrow={
           <>
-            <MangoIcon size={15} /> {ROLE_META.user.badge} <span className="opacity-60">·</span> {formatLongDate(new Date())}
+            <MangoIcon size={15} /> {ROLE_META.user.badge}
           </>
         }
+        date={formatLongDate(new Date())}
         title={`${greeting()}, ${firstName(user.name)}`}
         subtitle="Record today’s entries. Each one is saved with your employee ID so nothing gets lost."
       >
-        <AamwalaButton to={modulePath('new-purchase')} variant="primary" shine icon={<ShoppingCart className="size-[18px]" />}>
-          New purchase
-        </AamwalaButton>
+        <Magnetic>
+          <AamwalaButton to={modulePath('new-purchase')} variant="primary" shine icon={<ShoppingCart className="size-[18px]" />}>
+            New purchase
+          </AamwalaButton>
+        </Magnetic>
         <AamwalaButton to={modulePath('new-voucher')} variant="gold" shine shineDelay={4.5} icon={<HandCoins className="size-[18px]" />}>
           New voucher
         </AamwalaButton>

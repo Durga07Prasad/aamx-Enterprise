@@ -22,15 +22,28 @@
   --color-ember: #b93d0c;
   --color-flame: #e4572e;
 
-  --font-display: "Playfair Display", ui-serif, Georgia, "Times New Roman", serif;
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Self-hosted variable fonts (imported in main.tsx). Fraunces uses optical
+     sizing: crisp and high-contrast at headline sizes, sturdier when small. */
+  --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   --ease-juicy: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 24px 60px -24px rgb(42 26 10 / 0.35),
     0 10px 22px -12px rgb(42 26 10 / 0.18);
   --shadow-lift: 0 18px 36px -18px rgb(138 106 31 / 0.5), 0 6px 14px -8px rgb(42 26 10 / 0.16);
   --shadow-soft: 0 10px 30px -18px rgb(42 26 10 / 0.35);
+}
+
+/* Arial sized to Inter's metrics, so text doesn't jump when Inter arrives. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  size-adjust: 107.12%;
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
 }
 
 @layer base {
@@ -44,6 +57,8 @@
     background-color: var(--color-cream);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    /* Inter: cv11 single-storey a (softer); ss01 open digits (6, 9, 4 read better in amounts) */
+    font-feature-settings: "cv11", "ss01";
   }
   ::selection {
     background: rgb(244 163 0 / 0.32);
@@ -92,7 +107,8 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .1 0 0 0 0 .04 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
     radial-gradient(70rem 40rem at 100% -10%, rgb(244 163 0 / 0.14), transparent 60%),
     radial-gradient(50rem 30rem at -10% 110%, rgb(31 77 43 / 0.08), transparent 60%);
-  background-attachment: fixed;
+  /* no background-attachment: fixed — it repaints the whole page on every
+     scroll. The signed-in shell uses <AmbientBackdrop> (a fixed layer) instead. */
 }
 
 /* Lining, even-width figures so IDs and amounts line up (Playfair defaults to old-style). */
@@ -609,7 +625,101 @@ html[data-scene="night"] .rain-drop {
   animation: ripen-blush 3.2s ease-in-out infinite;
 }
 
+/* ──────────────────────────────────────────────────────────────
+   Signed-in shell: ambient light, hero sheen, headline reveal
+   ────────────────────────────────────────────────────────────── */
+/* Three pre-softened light orbs (radial gradients, no blur filter) drifting
+   on the compositor. Opacity stays low: felt, not seen. */
+.ambient {
+  background-color: var(--color-cream);
+}
+.ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+}
+.ambient-orb--a {
+  width: 62rem;
+  height: 62rem;
+  top: -26rem;
+  right: -18rem;
+  background: radial-gradient(closest-side, rgb(244 163 0 / 0.17), rgb(244 163 0 / 0.05) 55%, transparent);
+  animation: orb-drift-a 38s ease-in-out infinite alternate;
+}
+.ambient-orb--b {
+  width: 52rem;
+  height: 52rem;
+  bottom: -24rem;
+  left: -14rem;
+  background: radial-gradient(closest-side, rgb(47 107 58 / 0.1), rgb(47 107 58 / 0.03) 55%, transparent);
+  animation: orb-drift-b 46s ease-in-out infinite alternate;
+}
+.ambient-orb--c {
+  width: 40rem;
+  height: 40rem;
+  top: 30%;
+  left: 38%;
+  background: radial-gradient(closest-side, rgb(201 162 75 / 0.1), transparent);
+  animation: orb-drift-c 52s ease-in-out infinite alternate;
+}
+.ambient.is-still .ambient-orb {
+  animation: none;
+  will-change: auto;
+}
+.ambient-grain {
+  opacity: 0.9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .1 0 0 0 0 .04 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes orb-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-9rem, 7rem, 0) scale(1.12);
+  }
+}
+@keyframes orb-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(11rem, -6rem, 0) scale(0.94);
+  }
+}
+@keyframes orb-drift-c {
+  from {
+    transform: translate3d(-6rem, -4rem, 0) scale(0.9);
+  }
+  to {
+    transform: translate3d(8rem, 5rem, 0) scale(1.1);
+  }
+}
+
+/* Dashboard hero: a faint band of light crosses the banner every ~11s */
+@keyframes hero-sheen {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-14deg);
+  }
+  38%,
+  100% {
+    transform: translate3d(420%, 0, 0) skewX(-14deg);
+  }
+}
+.hero-sheen {
+  animation: hero-sheen 11s var(--ease-expo) 1.2s infinite;
+  will-change: transform;
+}
+
+/* GSAP SplitText line masks: a little room below each line so descenders
+   (g, y, p) aren't clipped while the words rise. */
+.split-line-mask {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ambient-orb,
+  .hero-sheen,
   .leaf-fall,
   .leaf-sway,
   .leaf-flutter,
@@ -642,7 +752,8 @@ html[data-scene="night"] .rain-drop {
   .drifting-leaves,
   .rain-layer,
   .drips,
-  .aw-autoshine {
+  .aw-autoshine,
+  .hero-sheen {
     display: none;
   }
   .firefly-glow {

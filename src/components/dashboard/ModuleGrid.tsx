@@ -4,6 +4,7 @@ import type { Role } from '../../auth/roles';
 import { MODULE_GROUPS, modulePath, modulesFor, type ModuleGroupId } from '../../lib/modules';
 import { fadeUp, stagger } from '../../lib/motion';
 import { AamwalaButton } from '../ui/AamwalaButton';
+import { TiltCard } from '../motion/TiltCard';
 
 /** The grouped grid of module buttons a role may open. */
 export function ModuleGrid({ role, only }: { role: Role; only?: ModuleGroupId[] }) {
@@ -45,22 +46,24 @@ export function ModuleGrid({ role, only }: { role: Role; only?: ModuleGroupId[] 
                 const Icon = m.icon;
                 return (
                   <motion.li key={m.slug} variants={fadeUp}>
-                    <AamwalaButton
-                      to={modulePath(m.slug)}
-                      size="tile"
-                      variant="gold"
-                      icon={<Icon className="size-[22px]" strokeWidth={1.8} />}
-                      description={m.description}
-                      badge={
-                        m.status === 'soon'
-                          ? 'Soon'
-                          : m.slug === 'accounts' && pendingAccounts > 0
-                            ? `${pendingAccounts} waiting`
-                            : undefined
-                      }
-                    >
-                      {m.label}
-                    </AamwalaButton>
+                    <TiltCard max={5} radius="rounded-[22px]">
+                      <AamwalaButton
+                        to={modulePath(m.slug)}
+                        size="tile"
+                        variant="gold"
+                        icon={<Icon className="size-[22px]" strokeWidth={1.8} />}
+                        description={m.description}
+                        badge={
+                          m.status === 'soon'
+                            ? 'Soon'
+                            : m.slug === 'accounts' && pendingAccounts > 0
+                              ? `${pendingAccounts} waiting`
+                              : undefined
+                        }
+                      >
+                        {m.label}
+                      </AamwalaButton>
+                    </TiltCard>
                   </motion.li>
                 );
               })}

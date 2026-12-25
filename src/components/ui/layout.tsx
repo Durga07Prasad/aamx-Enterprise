@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { fadeUp } from '../../lib/motion';
+import { SplitReveal } from '../motion/SplitReveal';
 
 /* Page chrome shared by every screen inside the app shell. */
 
@@ -11,6 +12,8 @@ export interface Crumb {
   label: string;
   to?: string;
 }
+
+const TITLE_CLASS = 'font-display text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink sm:text-[40px]';
 
 export function PageHeader({
   crumbs,
@@ -49,7 +52,11 @@ export function PageHeader({
           </nav>
         )}
         {eyebrow}
-        <h1 className="font-display text-[32px] font-semibold leading-[1.1] tracking-tight text-ink sm:text-[40px]">{title}</h1>
+        {typeof title === 'string' ? (
+          <SplitReveal text={title} className={TITLE_CLASS} delay={0.05} />
+        ) : (
+          <h1 className={TITLE_CLASS}>{title}</h1>
+        )}
         {description && <p className="mt-2.5 max-w-2xl text-[15px] font-medium leading-relaxed text-ink-soft">{description}</p>}
       </div>
       {aside && <div className="shrink-0">{aside}</div>}
@@ -76,7 +83,12 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <motion.section variants={fadeUp} className={cn('glass rounded-[26px]', className)}>
+    <motion.section variants={fadeUp} className={cn('glass relative rounded-[26px]', className)}>
+      {/* gold hairline along the top edge */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-gold/60 to-transparent"
+      />
       {title && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gold/20 px-6 py-4 sm:px-7">
           <div className="flex items-center gap-3">

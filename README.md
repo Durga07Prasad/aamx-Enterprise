@@ -3,7 +3,10 @@
 The private workspace for AamX Enterprises: purchases, vouchers, customers,
 agents and ledgers, behind a time-of-day mango orchard sign-in.
 
-React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · React Router 7
+React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · GSAP (lazy) · three.js (lazy) · React Router 7
+
+The look, motion and performance rules live in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) —
+read it (or paste it into an AI session) before changing the design.
 
 ## Run it
 
@@ -119,13 +122,16 @@ src/
   auth/        roles, mock auth service (swap for your API), context, route guards
   components/
     brand/     AamX Enterprises wordmark, mango mark, role icons (all hand-drawn SVG)
+    motion/    Magnetic, TiltCard, SplitReveal (GSAP), ScrollProgress, MaskReveal, GoldWave
+    three/     lazy-loaded 3D mango for the dashboard hero, with its device gate
     scene/     orchard: sky, trees, swinging mangoes, drifting leaves, fireflies
     effects/   mango-split + juice-wipe transition after sign-in
-    layout/    app shell: sidebar, top bar, page transitions
+    layout/    app shell: sidebar, top bar, ⌘K command palette, ambient backdrop, page transitions
     dashboard/ stat cards, module grid, greeting banner
     ui/        AamwalaButton, form fields, sheet, dialogs, toasts, print
   data/        record types + local repositories (swap for API calls)
-  lib/         motion.ts, scenes.ts, modules.ts, formatting, validation
+  lib/         motion.ts (tokens), gsap.ts (lazy loader), scenes.ts, modules.ts, formatting, validation
+docs/          MASTER_PROMPT.md — design, motion and performance spec
   pages/       login, dashboards, profile, modules/*
 ```
 
@@ -154,10 +160,36 @@ src/
 This is a single-page app: configure the host to serve `index.html` for every
 path (e.g. Netlify `_redirects`: `/* /index.html 200`).
 
+## Inside the workspace
+
+- **⌘K / Ctrl+K** opens the command palette on any signed-in page: type to
+  filter modules, ↑ ↓ to move, Enter to open, Esc to close.
+- Dashboard headlines rise line by line (GSAP SplitText, lazy-loaded); on
+  desktops a 3D mango floats in the hero and follows the pointer (three.js,
+  lazy-loaded, SVG mango everywhere else).
+- Stat cards and module tiles tilt towards the mouse with a soft glare; main
+  buttons are magnetic; the sidebar's hover and active pills glide between items.
+- A gold hairline at the top tracks scroll; the top bar lifts once you scroll.
+
+## Performance
+
+- Entry JavaScript is split into long-cached vendor chunks (`react`, `router`,
+  `motion`) plus the app; every route and module screen is lazy-loaded.
+- GSAP and three.js are never in the first load. three.js (~145 kB gzip) is
+  only fetched on idle by desktops ≥ 1024px with > 4 CPU cores, WebGL 2 and no
+  reduced-motion or data-saver preference; its render loop stops off-screen
+  and in background tabs.
+- Fonts (Fraunces + Inter, variable) are self-hosted and preloaded — no
+  third-party font requests — with a metric-matched fallback so text doesn't
+  jump when they arrive.
+- Animations change only `transform` and `opacity`. Ambient loops are CSS
+  keyframes on a fixed layer, so scrolling never repaints the background.
+
 ## Accessibility & motion
 
 - Keyboard: arrow keys move through the role selector; every control has a
-  visible gold focus ring; sheets trap focus and close on Esc.
-- `prefers-reduced-motion`: no swinging, drifting, parallax or juice wipe.
-  Fireflies stay still and glow softly; transitions become simple fades.
+  visible gold focus ring; sheets and the command palette trap focus and close on Esc.
+- `prefers-reduced-motion`: no swinging, drifting, parallax, tilt, magnetism,
+  3D or juice wipe; headlines appear without the line reveal. Fireflies stay
+  still and glow softly; transitions become simple fades.
 - Background animation pauses while the tab is hidden.

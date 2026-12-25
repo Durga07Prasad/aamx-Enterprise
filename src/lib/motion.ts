@@ -13,6 +13,8 @@ export const EASE = {
   inOut: [0.65, 0, 0.35, 1],
   /** Gentle ease-out for ambient drifting. */
   soft: [0.33, 1, 0.68, 1],
+  /** Exponential ease-out: hero reveals and page transitions. */
+  expo: [0.16, 1, 0.3, 1],
 } as const;
 
 /** Kept for existing imports. Same as EASE.out. */
@@ -38,6 +40,12 @@ export const SPRING = {
   bouncy: { type: 'spring', stiffness: 320, damping: 16 },
   /** Hover lift on buttons and tiles. */
   lift: { type: 'spring', stiffness: 380, damping: 22 },
+  /** Magnetic pull towards the pointer: light and a little elastic. */
+  magnetic: { type: 'spring', stiffness: 220, damping: 18, mass: 0.6 },
+  /** 3D tilt cards: smooth, no wobble. */
+  tilt: { type: 'spring', stiffness: 180, damping: 20 },
+  /** Scroll-linked progress bar: follows the page without jitter. */
+  progress: { type: 'spring', stiffness: 140, damping: 30, restDelta: 0.001 },
 } as const satisfies Record<string, Transition>;
 
 /** Kept for existing imports. */
@@ -101,8 +109,8 @@ export const cardIn: Variants = {
 
 /** Route transitions inside the app shell: fade + slight upward slide. */
 export const pageTransition: Variants = {
-  initial: { opacity: 0, y: 14 },
-  animate: { opacity: 1, y: 0, transition: { duration: DURATION.base, ease: EASE.out } },
+  initial: { opacity: 0, y: 18, scale: 0.995 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.6, ease: EASE.expo } },
   exit: { opacity: 0, y: -8, transition: { duration: 0.18, ease: EASE.out } },
 };
 

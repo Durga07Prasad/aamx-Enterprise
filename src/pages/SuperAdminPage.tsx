@@ -4,6 +4,7 @@ import { usePendingAccountCount, useUser } from '../auth/AuthContext';
 import { DashboardHero } from '../components/dashboard/DashboardHero';
 import { ModuleGrid } from '../components/dashboard/ModuleGrid';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
+import { Magnetic } from '../components/motion/Magnetic';
 import { CrownIcon } from '../components/brand/icons';
 import { firstName, formatLongDate, greeting } from '../lib/format';
 import { modulePath } from '../lib/modules';
@@ -18,15 +19,18 @@ export default function SuperAdminPage() {
       <DashboardHero
         eyebrow={
           <>
-            <CrownIcon size={15} /> Super Admin <span className="opacity-60">·</span> {formatLongDate(new Date())}
+            <CrownIcon size={15} /> Super Admin
           </>
         }
+        date={formatLongDate(new Date())}
         title={`${greeting()}, ${firstName(user.name)}`}
         subtitle="Your whole orchard at a glance. Every entry, ledger and setting is one tap away."
       >
-        <AamwalaButton to={modulePath('new-purchase')} variant="primary" icon={<ShoppingCart className="size-[18px]" />}>
-          New purchase
-        </AamwalaButton>
+        <Magnetic>
+          <AamwalaButton to={modulePath('new-purchase')} variant="primary" icon={<ShoppingCart className="size-[18px]" />}>
+            New purchase
+          </AamwalaButton>
+        </Magnetic>
         <AamwalaButton to={modulePath('voucher-management')} variant="gold" icon={<Banknote className="size-[18px]" />}>
           Vouchers
         </AamwalaButton>
