@@ -1,0 +1,7 @@
+User-agent: *
+# The sign-in page may be indexed; the signed-in app may not.
+Disallow: /super-admin
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /modules/
+Disallow: /profile

@@ -1,0 +1,682 @@
+@import "tailwindcss";
+
+/* ──────────────────────────────────────────────────────────────
+   Aamwala design tokens
+   Brand colours live here so Tailwind utilities (bg-saffron,
+   text-leaf, border-gold/40 …) and plain CSS share one source.
+   ────────────────────────────────────────────────────────────── */
+@theme {
+  --color-saffron: #f4a300;
+  --color-mango: #ff8c1a;
+  --color-leaf: #1f4d2b;
+  --color-leaf-deep: #143820;
+  --color-leaf-soft: #2f6b3a;
+  --color-cream: #fff8ec;
+  --color-ivory: #fffcf5;
+  --color-gold: #c9a24b;
+  --color-gold-soft: #ead7a6;
+  --color-gold-deep: #8a6a1f;
+  --color-ink: #2a1a0a;
+  --color-ink-soft: #5c4632;
+  --color-sand: #efe3cb;
+  --color-ember: #b93d0c;
+  --color-flame: #e4572e;
+
+  --font-display: "Playfair Display", ui-serif, Georgia, "Times New Roman", serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --ease-juicy: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.75), 0 24px 60px -24px rgb(42 26 10 / 0.35),
+    0 10px 22px -12px rgb(42 26 10 / 0.18);
+  --shadow-lift: 0 18px 36px -18px rgb(138 106 31 / 0.5), 0 6px 14px -8px rgb(42 26 10 / 0.16);
+  --shadow-soft: 0 10px 30px -18px rgb(42 26 10 / 0.35);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  ::selection {
+    background: rgb(244 163 0 / 0.32);
+    color: var(--color-ink);
+  }
+  button:not(:disabled),
+  [role="button"],
+  label[for] {
+    cursor: pointer;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+  /* Playfair's old-style numerals make "Amx-V-008" read as "Amx-V-oo8". */
+  .font-display {
+    font-variant-numeric: lining-nums;
+  }
+}
+
+/* Keyboard focus: deep gold outline (4.8:1 on cream) + soft halo */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-gold-deep);
+    outline-offset: 3px;
+  }
+}
+
+/* Soft glassmorphism card with a thin gold border */
+@utility glass {
+  background: linear-gradient(150deg, rgb(255 252 245 / 0.9), rgb(255 248 236 / 0.74));
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid rgb(201 162 75 / 0.42);
+  box-shadow: var(--shadow-glass);
+}
+
+/* Cream paper with a whisper of grain + warm light, used behind dashboards */
+@utility paper {
+  background-color: var(--color-cream);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .1 0 0 0 0 .04 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(70rem 40rem at 100% -10%, rgb(244 163 0 / 0.14), transparent 60%),
+    radial-gradient(50rem 30rem at -10% 110%, rgb(31 77 43 / 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Lining, even-width figures so IDs and amounts line up (Playfair defaults to old-style). */
+@utility tabular {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@utility thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(201 162 75 / 0.45) transparent;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Orchard scene
+   ────────────────────────────────────────────────────────────── */
+
+/* Colour changes between time-of-day scenes glide over ~2s */
+.scene-tint,
+.scene-tint * {
+  transition-property: fill, stop-color, color, background-color, border-color, filter;
+  transition-duration: 2s;
+  transition-timing-function: ease-in-out;
+}
+
+@keyframes leaf-fall {
+  from {
+    transform: translate3d(0, -14vh, 0);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), 114vh, 0);
+  }
+}
+@keyframes leaf-sway {
+  0%,
+  100% {
+    transform: translate3d(calc(var(--sway) * -1), 0, 0) rotate(var(--r0));
+  }
+  50% {
+    transform: translate3d(var(--sway), 0, 0) rotate(var(--r1));
+  }
+}
+@keyframes leaf-flutter {
+  0%,
+  100% {
+    transform: rotateX(0deg);
+  }
+  50% {
+    transform: rotateX(var(--flip, 60deg));
+  }
+}
+@keyframes drift-slow {
+  from {
+    transform: translate3d(-1.5%, 4%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.5%, -3%, 0) scale(1.07);
+  }
+}
+@keyframes sky-sweep {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -14%, 0);
+  }
+}
+@keyframes firefly-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(var(--x1), var(--y1), 0);
+  }
+  50% {
+    transform: translate3d(var(--x2), var(--y2), 0);
+  }
+  75% {
+    transform: translate3d(var(--x3), var(--y3), 0);
+  }
+}
+@keyframes firefly-blink {
+  0%,
+  38%,
+  100% {
+    opacity: 0.08;
+  }
+  50% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.85;
+  }
+  76% {
+    opacity: 0.12;
+  }
+}
+@keyframes firefly-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes shimmer {
+  from {
+    transform: translateX(-160%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(420%) skewX(-18deg);
+  }
+}
+@keyframes sway-soft {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+.leaf-fall {
+  animation: leaf-fall var(--fall-dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+.leaf-sway {
+  animation: leaf-sway var(--sway-dur) ease-in-out var(--delay) infinite;
+}
+.leaf-flutter {
+  animation: leaf-flutter var(--flutter-dur) ease-in-out infinite;
+  transform-origin: center;
+}
+.firefly {
+  animation: firefly-drift var(--dur) ease-in-out var(--delay) infinite;
+  will-change: transform;
+}
+.firefly-glow {
+  animation: firefly-blink var(--blink) ease-in-out var(--delay) infinite;
+}
+.sun-drift {
+  animation: drift-slow 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.sky-sweep {
+  animation: sky-sweep 40s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.twinkle {
+  animation: twinkle var(--tw, 4s) ease-in-out var(--delay, 0s) infinite;
+}
+.sway-soft {
+  animation: sway-soft 5.5s ease-in-out infinite;
+  transform-origin: 50% 0%;
+}
+
+/* Pause every CSS animation on the page while the tab is hidden.
+   <SceneProvider> sets data-page-hidden on <html>; Motion's JS animations
+   and our requestAnimationFrame loops stop on their own (useRafLoop). */
+html[data-page-hidden] *,
+html[data-page-hidden] *::before,
+html[data-page-hidden] *::after {
+  animation-play-state: paused !important;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Orchard life (butterflies, bees, parrots)
+   ────────────────────────────────────────────────────────────── */
+@keyframes bfly-flap {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.2);
+  }
+}
+.bfly-wing {
+  transform-box: fill-box;
+  transform-origin: 100% 50%;
+  animation: bfly-flap 0.24s ease-in-out infinite alternate;
+}
+@keyframes bee-buzz {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0.35);
+  }
+}
+.bee-wing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bee-buzz 0.08s linear infinite alternate;
+}
+@keyframes parrot-flight {
+  from {
+    transform: translate3d(var(--x0), 0, 0);
+  }
+  to {
+    transform: translate3d(var(--x1), 0, 0);
+  }
+}
+.parrot-flight {
+  animation: parrot-flight 9s cubic-bezier(0.37, 0.08, 0.63, 0.92) both;
+  will-change: transform;
+}
+@keyframes parrot-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, var(--bob, -16px), 0);
+  }
+}
+.parrot-bob {
+  animation: parrot-bob 1.8s ease-in-out infinite;
+}
+@keyframes parrot-wing {
+  from {
+    transform: rotate(-34deg);
+  }
+  to {
+    transform: rotate(24deg);
+  }
+}
+.parrot-wing {
+  transform-box: view-box;
+  transform-origin: 74px 27px;
+  animation: parrot-wing 0.34s ease-in-out infinite alternate;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Seasons & festivals
+   ────────────────────────────────────────────────────────────── */
+@keyframes rain-fall {
+  from {
+    transform: translate3d(0, -12vh, 0);
+  }
+  to {
+    transform: translate3d(0, 118vh, 0);
+  }
+}
+.rain-drop {
+  background: linear-gradient(180deg, transparent, var(--rain, rgba(84, 112, 128, 0.65)));
+  /* rain falls at a steady terminal speed, so linear is the natural curve here */
+  animation: rain-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+html[data-scene="night"] .rain-drop {
+  --rain: rgba(214, 228, 245, 0.7);
+}
+@keyframes drip {
+  0% {
+    transform: translate3d(calc(var(--sx) * -1), calc(var(--sy) * -1), 0) scale(0.2);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.95;
+  }
+  46% {
+    transform: translate3d(calc(var(--sx) * -1), calc(var(--sy) * -1), 0) scale(1);
+    animation-timing-function: ease-in-out;
+  }
+  62% {
+    transform: translate3d(0, 0, 0) scale(1, 1.15);
+    opacity: 0.95;
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  100% {
+    transform: translate3d(0, 150px, 0) scale(0.85, 1.35);
+    opacity: 0;
+  }
+}
+.drip {
+  animation: drip var(--dur) ease-out var(--delay) infinite;
+}
+@keyframes mango-gloss {
+  0%,
+  55% {
+    transform: translateX(-30px);
+  }
+  85%,
+  100% {
+    transform: translateX(120px);
+  }
+}
+.mango-gloss {
+  animation: mango-gloss 6.5s ease-in-out infinite;
+}
+@keyframes kite-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(var(--kx1), var(--ky1), 0);
+  }
+  100% {
+    transform: translate3d(var(--kx2), var(--ky2), 0);
+  }
+}
+.kite-drift {
+  animation: kite-drift var(--dur) ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes kite-sway {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+.kite-sway {
+  transform-origin: 50% 40%;
+  animation: kite-sway var(--dur) ease-in-out infinite;
+}
+@keyframes diya-flame {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+  }
+  20% {
+    transform: scale(0.93, 1.07) rotate(-2.5deg);
+  }
+  45% {
+    transform: scale(1.05, 0.94) rotate(1.5deg);
+  }
+  70% {
+    transform: scale(0.96, 1.09) rotate(-1deg);
+  }
+}
+.diya-flame {
+  transform-origin: 50% 100%;
+  animation: diya-flame var(--dur, 1.3s) ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes diya-glow {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.diya-glow {
+  animation: diya-glow 2.6s ease-in-out var(--delay, 0s) infinite;
+}
+
+/* ──────────────────────────────────────────────────────────────
+   AamwalaButton effects (fill-from-left + shimmer sweep)
+   ────────────────────────────────────────────────────────────── */
+/* Golden shine: a slow light sweep across primary buttons every ~6s */
+@keyframes auto-shine {
+  0% {
+    transform: translateX(-180%) skewX(-18deg);
+  }
+  24%,
+  100% {
+    transform: translateX(330%) skewX(-18deg);
+  }
+}
+.aw-autoshine {
+  transform: translateX(-180%) skewX(-18deg);
+  animation: auto-shine 6s cubic-bezier(0.45, 0, 0.25, 1) 1.5s infinite;
+}
+.aw-fill {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.55s var(--ease-juicy);
+}
+.aw-shimmer {
+  transform: translateX(-160%) skewX(-18deg);
+}
+@media (hover: hover) {
+  .aw-btn:not(:disabled):hover .aw-fill {
+    transform: scaleX(1);
+  }
+  .aw-btn:not(:disabled):hover .aw-shimmer {
+    animation: shimmer 1.15s var(--ease-juicy) both;
+  }
+  .aw-btn:not(:disabled):hover .aw-arrow {
+    transform: translate(2px, -2px);
+    opacity: 1;
+  }
+}
+.aw-btn:focus-visible .aw-fill {
+  transform: scaleX(1);
+}
+.aw-arrow {
+  transition:
+    transform 0.4s var(--ease-juicy),
+    opacity 0.4s var(--ease-juicy);
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Reduced motion: no swinging, drifting or parallax — fades only
+   ────────────────────────────────────────────────────────────── */
+/* ──────────────────────────────────────────────────────────────
+   Phase D: juice, ripening loader
+   ────────────────────────────────────────────────────────────── */
+/* Juice surface: a 200%-wide wave strip slides left by half (seamless).
+   It sloshes twice when the juice arrives, and while its card is hovered. */
+@keyframes juice-slosh {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.juice-wave {
+  --slosh: 2.6s;
+  --slosh-dir: normal;
+}
+.juice-wave--back {
+  --slosh: 3.8s;
+  --slosh-dir: reverse;
+}
+.juice-wave.is-sloshing {
+  animation: juice-slosh var(--slosh) linear 2 var(--slosh-dir);
+}
+.group:hover .juice-wave {
+  animation: juice-slosh var(--slosh) linear infinite var(--slosh-dir);
+}
+
+/* Ripening mango loader */
+@keyframes ripen-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ripen-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes ripen-fruit {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  12%,
+  86% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes ripen-fruit-fade {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ripen-gold {
+  0%,
+  16% {
+    opacity: 0;
+  }
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes ripen-blush {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  78%,
+  100% {
+    opacity: 1;
+  }
+}
+.ripen-in {
+  animation: ripen-in 0.35s ease-out 0.18s both;
+}
+.ripen-sway {
+  transform-origin: 50% 2%;
+  animation: ripen-sway 2.4s ease-in-out infinite;
+}
+.ripen-fruit {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: ripen-fruit 3.2s ease-in-out infinite;
+}
+.ripen-gold {
+  animation: ripen-gold 3.2s ease-in-out infinite;
+}
+.ripen-blush {
+  animation: ripen-blush 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaf-fall,
+  .leaf-sway,
+  .leaf-flutter,
+  .firefly,
+  .sun-drift,
+  .sky-sweep,
+  .twinkle,
+  .sway-soft,
+  .aw-shimmer,
+  .aw-autoshine,
+  .bfly-wing,
+  .bee-wing,
+  .parrot-flight,
+  .parrot-bob,
+  .parrot-wing,
+  .rain-drop,
+  .drip,
+  .mango-gloss,
+  .kite-drift,
+  .kite-sway,
+  .diya-flame,
+  .diya-glow,
+  .juice-wave,
+  .ripen-sway {
+    animation: none !important;
+  }
+  .ripen-fruit {
+    animation-name: ripen-fruit-fade;
+  }
+  .drifting-leaves,
+  .rain-layer,
+  .drips,
+  .aw-autoshine {
+    display: none;
+  }
+  .firefly-glow {
+    animation: firefly-breathe 6s ease-in-out infinite !important;
+  }
+  .aw-fill,
+  .aw-arrow {
+    transition-duration: 0.01s;
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Print (vouchers → "Save as PDF")
+   ────────────────────────────────────────────────────────────── */
+.print-root {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
