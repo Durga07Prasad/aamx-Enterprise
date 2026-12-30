@@ -43,6 +43,8 @@ export interface AccountSummary {
   reviewedBy?: string;
   /** Rejection reason, shown to the applicant when they try to sign in. */
   reviewNote?: string;
+  /** When their app last reported in; cleared when they log out. */
+  lastSeenAt?: string;
 }
 
 export interface User {
@@ -57,11 +59,10 @@ export interface User {
 export interface LoginInput {
   email: string;
   password: string;
-  role: Role;
   remember: boolean;
 }
 
-/** Roles anyone may request. Super Admin accounts are never self-registered. */
+/** Roles the Super Admin can give a new account. Super Admin accounts are never self-registered. */
 export type RequestableRole = Exclude<Role, 'super_admin'>;
 export const REQUESTABLE_ROLES: RequestableRole[] = ['admin', 'user'];
 
@@ -69,7 +70,6 @@ export interface RegisterInput {
   name: string;
   email: string;
   mobile: string;
-  role: RequestableRole;
   password: string;
 }
 
@@ -96,12 +96,16 @@ export interface AuthService {
   // ── Super Admin only ────────────────────────────────────────────────
   /** Every account and request (empty for anyone but a Super Admin). Stable between changes. */
   listAccounts(): AccountSummary[];
+  /** Whether the account is signed in right now (Active rather than Inactive). */
+  isOnline(account: AccountSummary): boolean;
   /** Notifies when the signed-in user or any account changes. */
   subscribeAccounts(listener: () => void): () => void;
   /** The employee ID the next approval should issue. */
   peekNextEmployeeId(): string;
   /** pending | rejected → approved, with the final role. Issues an employee ID. */
   approveAccount(id: string, role: RequestableRole): Promise<AccountSummary>;
+  /** Switches an approved account between Admin and User. */
+  changeRole(id: string, role: RequestableRole): Promise<AccountSummary>;
   /** pending → rejected. The reason is shown to the applicant at sign-in. */
   rejectAccount(id: string, reason: string): Promise<AccountSummary>;
   /** approved → disabled. Their access stops at once; their records stay. */
@@ -152,6 +156,11 @@ export const PASSWORD_RULES: { id: string; label: string; test: (pw: string) => 
 export const isStrongPassword = (pw: string) => PASSWORD_RULES.every((r) => r.test(pw));
 
 // ────────────────────────────────────────────────────────────────────────
+
+/** How often a signed-in app reports in. */
+const BEAT_MS = 60_000;
+/** Silent for this long means inactive (browsers slow down hidden tabs). */
+const AWAY_MS = 150_000;
 
 const EMPTY: AccountSummary[] = [];
 const OFFLINE = 'Can’t reach the server. Check your internet connection and try again.';
@@ -206,9 +215,16 @@ class SupabaseAuthService implements AuthService {
   private staff: StaffMember[] = [];
   private readonly listeners = new Set<() => void>();
   private readonly restored: Promise<void>;
+  private beat: number | undefined;
+  /** Server clock minus this device's clock, in milliseconds. */
+  private clockSkew = 0;
 
   constructor() {
     this.restored = this.restore();
+    // A tab brought back to the front reports at once.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.user) void this.reportPresence(true);
+    });
     // Signed out here, in another tab, or because the session was revoked.
     supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') this.clear();
@@ -219,7 +235,24 @@ class SupabaseAuthService implements AuthService {
     this.listeners.forEach((l) => l());
   }
 
+  private async reportPresence(online: boolean) {
+    const { data, error } = await supabase.rpc('set_presence', { p_online: online });
+    if (!error && data) this.clockSkew = Date.parse(data as string) - Date.now();
+  }
+
+  private startPresence() {
+    this.stopPresence();
+    void this.reportPresence(true);
+    this.beat = window.setInterval(() => void this.reportPresence(true), BEAT_MS);
+  }
+
+  private stopPresence() {
+    window.clearInterval(this.beat);
+    this.beat = undefined;
+  }
+
   private clear() {
+    this.stopPresence();
     if (!this.user && this.accounts === EMPTY && !this.staff.length) return;
     this.user = null;
     this.accounts = EMPTY;
@@ -243,8 +276,10 @@ class SupabaseAuthService implements AuthService {
       const { data } = await supabase.auth.getSession();
       if (!data.session) return;
       const profile = await this.fetchProfile(data.session.user.id);
-      if (profile?.status === 'approved') this.user = toUser(profile);
-      else if (profile) await this.endSession();
+      if (profile?.status === 'approved') {
+        this.user = toUser(profile);
+        this.startPresence();
+      } else if (profile) await this.endSession();
     } catch {
       // Offline or the server is down: show the sign-in page. The saved session is kept.
     }
@@ -271,7 +306,7 @@ class SupabaseAuthService implements AuthService {
 
   // ── Session ───────────────────────────────────────────────────────────
 
-  async login({ email, password, role, remember }: LoginInput): Promise<User> {
+  async login({ email, password, remember }: LoginInput): Promise<User> {
     setRememberSession(remember);
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (error) {
@@ -287,8 +322,8 @@ class SupabaseAuthService implements AuthService {
       await this.endSession();
       throw unavailable(err);
     }
-    // The wrong role gets the same message as a wrong password.
-    if (!profile || profile.role !== role) {
+    // The account's own role decides which pages open.
+    if (!profile) {
       await this.endSession();
       throw new AuthError('invalid');
     }
@@ -298,10 +333,14 @@ class SupabaseAuthService implements AuthService {
       throw new AuthError(profile.status, profile.status === 'rejected' ? profile.reviewNote : undefined);
     }
     this.user = toUser(profile);
+    this.startPresence();
     return this.user;
   }
 
   async logout() {
+    this.stopPresence();
+    // while still signed in, so the Super Admin sees "Inactive" straight away
+    if (this.user) await this.reportPresence(false);
     await this.endSession();
     this.clear();
   }
@@ -333,7 +372,6 @@ class SupabaseAuthService implements AuthService {
     const email = input.email.trim().toLowerCase();
     const mobile = input.mobile.trim();
     if (!name || !email || !mobile) throw new AuthError('validation', 'Fill in every field.');
-    if (!REQUESTABLE_ROLES.includes(input.role)) throw new AuthError('validation', 'Choose Admin or User.');
     if (!isStrongPassword(input.password)) throw new AuthError('validation', 'Choose a stronger password.');
 
     // With email confirmation off, signing up also signs the person in. A
@@ -343,7 +381,7 @@ class SupabaseAuthService implements AuthService {
     const { data, error } = await supabase.auth.signUp({
       email,
       password: input.password,
-      options: { data: { name, mobile, requested_role: input.role } },
+      options: { data: { name, mobile } },
     });
     if (error) {
       if (error.code === 'user_already_exists' || error.code === 'email_exists') throw new AuthError('email_taken');
@@ -405,6 +443,11 @@ class SupabaseAuthService implements AuthService {
     return this.isSuperAdmin() ? this.accounts : EMPTY;
   }
 
+  isOnline(account: AccountSummary) {
+    if (account.id === this.user?.id) return true;
+    return !!account.lastSeenAt && Date.now() + this.clockSkew - Date.parse(account.lastSeenAt) < AWAY_MS;
+  }
+
   subscribeAccounts(listener: () => void) {
     this.listeners.add(listener);
     return () => {
@@ -433,6 +476,11 @@ class SupabaseAuthService implements AuthService {
   async approveAccount(id: string, role: RequestableRole): Promise<AccountSummary> {
     if (!REQUESTABLE_ROLES.includes(role)) throw new AuthError('forbidden', 'Approve as Admin or User.');
     return this.review('approve_account', { p_id: id, p_role: role });
+  }
+
+  async changeRole(id: string, role: RequestableRole): Promise<AccountSummary> {
+    if (!REQUESTABLE_ROLES.includes(role)) throw new AuthError('forbidden', 'Choose Admin or User.');
+    return this.review('set_account_role', { p_id: id, p_role: role });
   }
 
   async rejectAccount(id: string, reason: string): Promise<AccountSummary> {

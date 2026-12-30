@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider } from './auth/AuthContext';
 import { HomeRedirect, RequireAuth, RequireRole } from './auth/guards';
@@ -90,6 +90,8 @@ export default function App() {
                       }
                     />
                     <Route path="/modules/:slug" element={<ModulePage />} />
+                    <Route path="/analytics" element={<Navigate to="/modules/business-analytics" replace />} />
+                    <Route path="/data" element={<Navigate to="/modules/backup" replace />} />
                     <Route path="/profile" element={<ProfilePage />} />
                   </Route>
                   <Route path="*" element={<NotFoundPage />} />

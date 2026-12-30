@@ -1,0 +1,97 @@
+/* Business Analytics has its own light and dark themes: deep green with a mango amber accent. */
+.an {
+  --an-bg: #f7f1e2;
+  --an-card: #fffdf8;
+  --an-pop: #ffffff;
+  --an-ink: #2a1a0a;
+  --an-muted: #6b5a45;
+  --an-line: rgba(160, 124, 40, 0.22);
+  --an-grid: rgba(42, 26, 10, 0.08);
+  --an-axis: rgba(42, 26, 10, 0.28);
+  --an-track: rgba(31, 77, 43, 0.09);
+  --an-hover: rgba(244, 163, 0, 0.09);
+  --an-s1: #1b6e45;
+  --an-s2: #dd8a00;
+  --an-before: #8d8272;
+  --an-good: #17603c;
+  --an-bad: #a93a14;
+  --an-age-1: #d9a441;
+  --an-age-2: #c4820f;
+  --an-age-3: #9c6208;
+  --an-age-4: #6f4305;
+  color-scheme: light;
+  background: var(--an-bg);
+  color: var(--an-ink);
+  border: 1px solid var(--an-line);
+  border-radius: 28px;
+  transition: background-color 0.3s;
+}
+.an[data-theme='dark'] {
+  --an-bg: #0b1a12;
+  --an-card: #12261b;
+  --an-pop: #183022;
+  --an-ink: #f4efe2;
+  --an-muted: #a8b8a8;
+  --an-line: rgba(234, 215, 166, 0.16);
+  --an-grid: rgba(244, 239, 226, 0.08);
+  --an-axis: rgba(244, 239, 226, 0.28);
+  --an-track: rgba(244, 239, 226, 0.08);
+  --an-hover: rgba(244, 163, 0, 0.1);
+  --an-s1: #1e8f63;
+  --an-s2: #cb8508;
+  --an-before: #7f8f83;
+  --an-good: #58cf95;
+  --an-bad: #ff9a76;
+  --an-age-1: #7a5410;
+  --an-age-2: #a8710f;
+  --an-age-3: #d4930f;
+  --an-age-4: #f2be55;
+  color-scheme: dark;
+}
+.an-card {
+  background: var(--an-card);
+  border: 1px solid var(--an-line);
+  border-radius: 22px;
+  box-shadow: 0 18px 34px -28px rgba(20, 56, 32, 0.55);
+}
+.an-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid var(--an-line);
+  background: var(--an-card);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--an-ink);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.an-chip:hover {
+  border-color: var(--an-s2);
+}
+.an-chip[aria-pressed='true'] {
+  background: var(--an-s1);
+  border-color: var(--an-s1);
+  color: #fff;
+}
+.an-input {
+  height: 40px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--an-line);
+  background: var(--an-card);
+  padding: 0 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--an-ink);
+}
+.an-input option {
+  background: var(--an-pop);
+  color: var(--an-ink);
+}
+.an-input:focus-visible {
+  outline: 2px solid var(--an-s2);
+  outline-offset: 1px;
+}

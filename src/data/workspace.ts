@@ -1,8 +1,21 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { authService } from '../auth/authService';
+import { bankDetails } from './bank';
 import { counters, type Change, type Syncable } from './db';
-import { agentsRepo, customersRepo, invoicesRepo, productsRepo, purchasesRepo, vouchersRepo } from './repos';
+import {
+  agentsRepo,
+  categoriesRepo,
+  customersRepo,
+  estimatesRepo,
+  invoicesRepo,
+  productsRepo,
+  proformasRepo,
+  purchasesRepo,
+  receiptsRepo,
+  samplesRepo,
+  vouchersRepo,
+} from './repos';
 
 /*
  * After sign-in, reads everything the workspace shows and keeps it current
@@ -11,7 +24,20 @@ import { agentsRepo, customersRepo, invoicesRepo, productsRepo, purchasesRepo, v
  * once and pages work from memory.
  */
 
-const SOURCES: Syncable[] = [customersRepo, agentsRepo, productsRepo, purchasesRepo, vouchersRepo, invoicesRepo];
+const SOURCES: Syncable[] = [
+  customersRepo,
+  agentsRepo,
+  productsRepo,
+  categoriesRepo,
+  purchasesRepo,
+  vouchersRepo,
+  receiptsRepo,
+  invoicesRepo,
+  estimatesRepo,
+  proformasRepo,
+  samplesRepo,
+  bankDetails,
+];
 
 let current: { userId: string; promise: Promise<void> } | null = null;
 let ready = false;

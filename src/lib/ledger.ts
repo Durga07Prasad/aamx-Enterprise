@@ -1,10 +1,10 @@
-import type { Customer, Invoice } from '../data/types';
+import type { Customer, Invoice, Purchase, Receipt, Voucher } from '../data/types';
+import { todayISODate } from './format';
 
 /*
  * Customer ledger: one place that turns a customer's transactions into a
- * running balance. Invoices are debits (the customer owes us). Receipts
- * will be credits once the Receipt Entry module is built: add them in
- * `customerLedger` and every screen that uses it updates.
+ * running balance. Invoices are debits (the customer owes us) and receipts
+ * are credits (the customer paid us).
  */
 
 export interface LedgerEntry {
@@ -36,10 +36,10 @@ export interface LedgerSummary {
 type Movement = Omit<LedgerEntry, 'balance'> & { sortKey?: string };
 
 /**
- * `invoices` may be every invoice; only this customer's are used. Opening
- * entries sort first, then entries by date, then by when they were made.
+ * `invoices` and `receipts` may be everyone's; only this customer's are used.
+ * Opening entries sort first, then by date, then by when they were made.
  */
-export function customerLedger(customer: Customer, invoices: readonly Invoice[] = []): LedgerSummary {
+export function customerLedger(customer: Customer, invoices: readonly Invoice[] = [], receipts: readonly Receipt[] = []): LedgerSummary {
   const movements: Movement[] = [
     {
       key: 'opening',
@@ -62,7 +62,19 @@ export function customerLedger(customer: Customer, invoices: readonly Invoice[] 
           sortKey: inv.createdAt,
         }),
       ),
-    // Receipts (credit) for this customer go here.
+    ...receipts
+      .filter((r) => r.customerId === customer.id)
+      .map(
+        (r): Movement => ({
+          key: `receipt-${r.id}`,
+          date: r.date,
+          ref: r.id,
+          particulars: `Receipt · ${r.mode}`,
+          debit: 0,
+          credit: r.amount,
+          sortKey: r.createdAt,
+        }),
+      ),
   ];
 
   let balance = 0;
@@ -91,4 +103,60 @@ export function customerLedger(customer: Customer, invoices: readonly Invoice[] 
     available: round(Math.max(0, customer.creditLimit - outstanding)),
     utilisation: customer.creditLimit > 0 ? outstanding / customer.creditLimit : 0,
   };
+}
+
+/**
+ * What passed between us and one agent. Purchases are credits (we owe the
+ * agent); money paid on a purchase and "Payment to factories" vouchers are
+ * debits. A positive balance is what we still have to pay.
+ */
+export function agentAccount(agentId: string, purchases: readonly Purchase[], vouchers: readonly Voucher[]) {
+  const theirs = purchases.filter((p) => p.agentId === agentId);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const credit = round(theirs.reduce((s, p) => s + p.totalAmount, 0));
+  const paidOnPurchase = theirs.reduce((s, p) => s + p.amountPaid, 0);
+  const paidByVoucher = vouchers.filter((v) => v.type === 'Payment to factories' && v.refId === agentId).reduce((s, v) => s + v.amount, 0);
+  const debit = round(paidOnPurchase + paidByVoucher);
+  return { debit, credit, balance: round(credit - debit) };
+}
+
+/*
+ * Statements: what the ledger pages show and print when an account is opened,
+ * read from the company's side. A sale invoice is money credited to the
+ * company; a purchase is money debited from it. Receipts and vouchers are not
+ * listed, though the list of accounts still counts them in what is outstanding.
+ */
+
+export interface StatementLine {
+  key: string;
+  /** yyyy-mm-dd */
+  date: string;
+  particulars: 'Sale invoice' | 'Purchase';
+  description: string;
+  debit: number;
+  credit: number;
+}
+
+type Dated = StatementLine & { made: string };
+
+const onDay = (iso: string) => (iso.length > 10 ? todayISODate(new Date(iso)) : iso);
+const products = (items: readonly { productName: string }[]) => [...new Set(items.map((i) => i.productName))].join(', ');
+const inOrder = (lines: Dated[]): StatementLine[] => lines.sort((a, b) => a.date.localeCompare(b.date) || a.made.localeCompare(b.made)).map(({ made: _made, ...line }) => line);
+
+/** Sales to the customer, credited. */
+export function customerStatement(customerId: string, invoices: readonly Invoice[]): StatementLine[] {
+  return inOrder(
+    invoices
+      .filter((i) => i.customerId === customerId)
+      .map((i): Dated => ({ key: i.id, date: i.date, particulars: 'Sale invoice', description: `${i.id} · ${products(i.items)}`, debit: 0, credit: i.total, made: i.createdAt })),
+  );
+}
+
+/** Purchases from the factory, debited. */
+export function agentStatement(agentId: string, purchases: readonly Purchase[]): StatementLine[] {
+  return inOrder(
+    purchases
+      .filter((p) => p.agentId === agentId)
+      .map((p): Dated => ({ key: p.id, date: onDay(p.date), particulars: 'Purchase', description: `${p.id} · ${products(p.items)}`, debit: p.totalAmount, credit: 0, made: p.createdAt })),
+  );
 }

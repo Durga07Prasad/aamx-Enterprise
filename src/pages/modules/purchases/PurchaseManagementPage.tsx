@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye, Pencil, Plus, Search, Trash } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
+import { canDeleteRecords, canEditRecords } from '../../../auth/roles';
 import { authService } from '../../../auth/authService';
 import { describeSaveError, useCollection } from '../../../data/db';
 import { billPhotoUrl, removeBillPhoto } from '../../../data/bills';
@@ -9,15 +10,18 @@ import { purchasesRepo } from '../../../data/repos';
 import type { Purchase } from '../../../data/types';
 import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../components/ui/layout';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
+import { Segmented } from '../../../components/ui/form';
 import { Sheet } from '../../../components/ui/Sheet';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
 import { formatDate, formatINR, formatNumber } from '../../../lib/format';
+import { lineAmount } from '../../../lib/invoice';
 import { modulePath } from '../../../lib/modules';
 import { ease, fadeUp, stagger } from '../../../lib/motion';
 import { moduleCrumbs } from '../shared';
 import type { ModuleProps } from '../types';
 import { PurchaseForm } from './PurchaseForm';
+import { StockPanel } from './StockPanel';
 
 const STATUS_TONE = { Paid: 'green', Partial: 'amber', Credit: 'red' } as const;
 
@@ -53,6 +57,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
   const toast = useToast();
   const purchases = useCollection(purchasesRepo);
   const staff = useMemo(() => authService.listStaff(), []);
+  const [view, setView] = useState<'purchases' | 'stock'>('purchases');
   const [query, setQuery] = useState('');
   const [viewing, setViewing] = useState<Purchase | null>(null);
   const [editing, setEditing] = useState<Purchase | null>(null);
@@ -60,7 +65,8 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
   const [removing, setRemoving] = useState(false);
 
   // Only the Super Admin changes or removes records; the database enforces it.
-  const isOwner = user.role === 'super_admin';
+  const mayEdit = canEditRecords(user.role);
+  const mayDelete = canDeleteRecords(user.role);
 
   const q = query.trim().toLowerCase();
   const rows = [...purchases]
@@ -83,32 +89,53 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
         }
       />
 
+      <motion.div variants={fadeUp} className="mb-4">
+        <Segmented
+          id="purchase-view"
+          label="Show"
+          value={view}
+          onChange={(v) => {
+            setView(v);
+            setQuery('');
+          }}
+          options={[
+            { value: 'purchases', label: 'Purchases' },
+            { value: 'stock', label: 'Inventory & stock' },
+          ]}
+        />
+      </motion.div>
+
       <motion.div variants={fadeUp} className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-gold-deep" />
           <label htmlFor="purchase-search" className="sr-only">
-            Search purchases
+            {view === 'stock' ? 'Search items' : 'Search purchases'}
           </label>
           <input
             id="purchase-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by number, factory or batch"
+            placeholder={view === 'stock' ? 'Search by item, ID or category' : 'Search by stock ID, factory or batch'}
             className="h-12 w-full rounded-full border border-[#E6D6B4] bg-white/80 pl-11 pr-4 text-[15px] font-medium text-ink outline-none transition placeholder:text-ink-soft/60 hover:border-gold/70 focus:border-gold focus:shadow-[0_0_0_4px_rgba(201,162,75,.26)]"
           />
         </div>
+        {view === 'purchases' && (
         <div className="flex flex-wrap gap-2">
           <StatusPill tone="green">
             {purchases.length} {purchases.length === 1 ? 'purchase' : 'purchases'} · {formatINR(totalValue)}
           </StatusPill>
           <StatusPill tone={payable > 0 ? 'red' : 'grey'}>{formatINR(payable)} payable</StatusPill>
         </div>
+        )}
       </motion.div>
 
+      {view === 'stock' ? (
+        <StockPanel query={query} />
+      ) : (
       <Panel bodyClassName="p-2 sm:p-3">
-        <div className="hidden grid-cols-[120px_110px_minmax(0,1fr)_130px_100px_150px] gap-4 px-4 pb-2 pt-2 text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-ink-soft lg:grid">
-          <span>Purchase no.</span>
+        <div className="hidden grid-cols-[140px_100px_minmax(0,1fr)_130px_100px_150px] gap-4 px-4 pb-2 pt-2 text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-ink-soft lg:grid">
+          <span>Stock ID</span>
           <span>Date</span>
           <span>Factory</span>
           <span className="text-right">Total</span>
@@ -128,7 +155,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -24 }}
                   transition={{ duration: 0.4, ease }}
-                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 rounded-2xl border border-transparent px-4 py-3.5 transition-colors hover:border-gold/25 hover:bg-white/60 lg:grid-cols-[120px_110px_minmax(0,1fr)_130px_100px_150px]"
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 rounded-2xl border border-transparent px-4 py-3.5 transition-colors hover:border-gold/25 hover:bg-white/60 lg:grid-cols-[170px_100px_minmax(0,1fr)_130px_100px_150px]"
                 >
                   <span className="truncate font-display text-[16px] font-semibold tabular text-leaf">{p.id}</span>
                   <span className="text-right text-[13px] font-semibold text-ink-soft lg:text-left">{formatDate(p.date)}</span>
@@ -146,14 +173,16 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                     <AamwalaButton size="icon" variant="ghost" aria-label={`View purchase ${p.id}`} title="View" onClick={() => setViewing(p)}>
                       <Eye className="size-[18px]" />
                     </AamwalaButton>
-                    {isOwner && (
+                    {mayEdit && (
                       <>
                         <AamwalaButton size="icon" variant="ghost" aria-label={`Edit purchase ${p.id}`} title="Edit" onClick={() => setEditing(p)}>
                           <Pencil className="size-[17px]" />
                         </AamwalaButton>
-                        <AamwalaButton size="icon" variant="danger" aria-label={`Delete purchase ${p.id}`} title="Delete" onClick={() => setDeleting(p)}>
-                          <Trash className="size-[17px]" />
-                        </AamwalaButton>
+                        {mayDelete && (
+                          <AamwalaButton size="icon" variant="danger" aria-label={`Delete purchase ${p.id}`} title="Delete" onClick={() => setDeleting(p)}>
+                            <Trash className="size-[17px]" />
+                          </AamwalaButton>
+                        )}
                       </>
                     )}
                   </div>
@@ -163,8 +192,10 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
           </ul>
         )}
       </Panel>
+      )}
 
       {/* View */}
+
       <Sheet
         open={!!viewing}
         onClose={() => setViewing(null)}
@@ -177,7 +208,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
               <AamwalaButton variant="ghost" onClick={() => setViewing(null)}>
                 Close
               </AamwalaButton>
-              {isOwner && (
+              {mayEdit && (
                 <AamwalaButton
                   variant="primary"
                   icon={<Pencil className="size-4" />}
@@ -197,7 +228,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
           <>
             <DetailList
               items={[
-                { label: 'Purchase number', value: viewing.id },
+                { label: 'Stock ID (purchase number)', value: viewing.id },
                 { label: 'Purchase date', value: formatDate(viewing.date) },
                 { label: 'Factory', value: viewing.factoryName },
                 { label: 'Batch code', value: viewing.batchCode },
@@ -217,7 +248,8 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                     <th scope="col" className="px-4 py-2.5">Product</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Qty</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Rate</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Total</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">GST %</th>
+                    <th scope="col" className="px-4 py-2.5 text-right">Total with GST</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -228,7 +260,8 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                         {formatNumber(i.qty)} {i.unit}
                       </td>
                       <td className="px-4 py-3 text-right tabular text-ink">{formatINR(i.rate)}</td>
-                      <td className="px-4 py-3 text-right font-bold tabular text-ink">{formatINR(i.total)}</td>
+                      <td className="px-4 py-3 text-right tabular text-ink">{i.gstRate ?? 0}%</td>
+                      <td className="px-4 py-3 text-right font-bold tabular text-ink">{formatINR(lineAmount(i))}</td>
                     </tr>
                   ))}
                 </tbody>

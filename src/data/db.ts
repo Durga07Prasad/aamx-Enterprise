@@ -47,7 +47,10 @@ export class OfflineError extends Error {
   }
 }
 
-const EXPLAINED = [DuplicateIdError, PermissionError, InUseError, OfflineError];
+/** A rule in the database said no, in words meant for the person. */
+export class RefusedError extends Error {}
+
+const EXPLAINED = [DuplicateIdError, PermissionError, InUseError, OfflineError, RefusedError];
 
 /** One sentence for a failed save, for toasts. */
 export function describeSaveError(err: unknown): string {
@@ -65,6 +68,7 @@ export const isNetworkError = (message = '') => /failed to fetch|networkerror|lo
 export function toAppError(error: DbError, opts: { id?: string; inUse?: string } = {}): Error {
   const code = error.code ?? '';
   const message = error.message ?? '';
+  if (code === 'P0001') return new RefusedError(message);
   if (code === '23505') return new DuplicateIdError(opts.id ?? 'That number');
   if (code === '23503') return new InUseError(opts.inUse);
   // 42501: refused by a policy. PGRST116: the policy hid the row, so nothing was changed.
@@ -136,6 +140,38 @@ export function peekNext(prefix: string, ids: Iterable<string>) {
   let highest = issued.get(prefix) ?? 0;
   for (const id of ids) highest = Math.max(highest, numberIn(prefix, id));
   return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+}
+
+/** "2026-27" for any date from 1 April 2026 to 31 March 2027 (yyyy-mm-dd). */
+export function financialYear(date: string) {
+  const year = Number(date.slice(0, 4)) - (Number(date.slice(5, 7)) < 4 ? 1 : 0);
+  return `${year}-${String((year + 1) % 100).padStart(2, '0')}`;
+}
+
+/** The stock ID the next purchase of that date should receive, e.g. "AMX/ST/001/26-27". */
+export function peekStockId(date: string, ids: Iterable<string>) {
+  const year = financialYear(date).slice(2);
+  let highest = issued.get(`AMX/ST/${year}`) ?? 0;
+  for (const id of ids) {
+    const n = /^AMX\/ST\/(\d+)\/(\d\d-\d\d)$/.exec(id);
+    if (n && n[2] === year) highest = Math.max(highest, Number(n[1]));
+  }
+  return `AMX/ST/${String(highest + 1).padStart(3, '0')}/${year}`;
+}
+
+/**
+ * The number the next sale document of that date should receive, e.g.
+ * "AMX/QO/001/2026-27". Sale invoices have no series code and a short year,
+ * "AMX/001/26-27". Each series restarts every financial year.
+ */
+export function peekSeries(series: string, date: string, ids: Iterable<string>, shortYear = false) {
+  const year = shortYear ? financialYear(date).slice(2) : financialYear(date);
+  const prefix = series ? `AMX/${series}/` : 'AMX/';
+  let highest = issued.get(`${prefix}${year}`) ?? 0;
+  for (const id of ids) {
+    if (id.startsWith(prefix) && id.endsWith(`/${year}`)) highest = Math.max(highest, Number(id.slice(prefix.length, -year.length - 1)) || 0);
+  }
+  return `${prefix}${String(highest + 1).padStart(3, '0')}/${year}`;
 }
 
 // ── Collections ───────────────────────────────────────────────

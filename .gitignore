@@ -4,3 +4,6 @@ dist
 .DS_Store
 *.tsbuildinfo
 .github/modernize/
+
+# Backup files downloaded from the website hold private records
+AamX-*.json

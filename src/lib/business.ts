@@ -10,3 +10,13 @@ export const BUSINESS = {
   stateCode: '29',
   state: 'Karnataka',
 };
+
+/** The heading of printed estimates and proforma invoices. Edit here. */
+export const LETTERHEAD = {
+  name: 'AamX ENTERPRISES',
+  address: 'Ground Floor, No 59, Shree Chennakeshava Nilaya, Gundur Main Road, Near Renuka Yellamma Temple, Bengaluru 560049',
+  phone: '9743329986',
+  email: 'sales@mrblend.in',
+  gstNumber: '29HCPPP6663G1ZP',
+  stateCode: '29',
+};

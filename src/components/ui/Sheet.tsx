@@ -15,6 +15,8 @@ interface SheetProps {
   footer?: ReactNode;
   children: ReactNode;
   size?: 'md' | 'lg';
+  /** A click outside does not close it, so a half-filled form isn't lost. */
+  keepOpen?: boolean;
 }
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -26,7 +28,7 @@ const openSheets: string[] = [];
  * A sheet that slides over the page: from the right on tablets/desktops,
  * up from the bottom on phones. Esc closes it; focus stays inside while open.
  */
-export function Sheet({ open, onClose, title, subtitle, footer, children, size = 'md' }: SheetProps) {
+export function Sheet({ open, onClose, title, subtitle, footer, children, size = 'md', keepOpen }: SheetProps) {
   const wide = useMediaQuery('(min-width: 640px)');
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -84,7 +86,7 @@ export function Sheet({ open, onClose, title, subtitle, footer, children, size =
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
-            onClick={onClose}
+            onClick={keepOpen ? undefined : onClose}
           />
           <motion.div
             ref={panelRef}

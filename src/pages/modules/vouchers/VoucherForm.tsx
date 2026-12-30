@@ -121,7 +121,7 @@ export function VoucherForm({
       const saved = initial
         ? await vouchersRepo.update(initial.id, data)
         : await vouchersRepo.create({ ...data, createdBy: user.employeeId }, { id: draft.number.trim() });
-      toast({ title: `Voucher ${saved.id} ${initial ? 'updated' : 'saved'}`, description: `${saved.type} · ${formatINR(saved.amount)}` });
+      toast({ title: `Voucher ${saved.id} ${initial ? 'updated' : 'saved'}`, description: `${formatINR(saved.amount)} debited from the company · ${saved.type}` });
       if (!initial) {
         setDraft(blank());
         window.scrollTo({ top: 0, behavior: 'smooth' });

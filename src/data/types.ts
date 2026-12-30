@@ -34,13 +34,18 @@ export interface Agent extends Stamped {
   bankDetails: string;
 }
 
-// ── Products (catalogue — the New Products module is pending) ──
+// ── Items (the product catalogue; the id is typed by hand) ─────
 export interface Product extends Stamped {
   name: string;
+  hsn: string;
+  categories: string[];
 }
 
+/** A category's id is its name. */
+export type ProductCategory = Stamped;
+
 // ── Purchases ──────────────────────────────────────────────────
-export const UNITS = ['kg', 'box', 'packet', 'tin', 'drum'] as const;
+export const UNITS = ['kg', 'box', 'packet', 'tin', 'can', 'drum'] as const;
 export type Unit = (typeof UNITS)[number];
 
 export const PAYMENT_STATUSES = ['Paid', 'Partial', 'Credit'] as const;
@@ -53,7 +58,34 @@ export interface PurchaseItem {
   qty: number;
   unit: Unit;
   rate: number;
+  /** Quantity × rate, before GST. */
   total: number;
+  /** The item's HSN code when the line was added. */
+  hsn?: string;
+  /** GST percentage typed for this line (older lines have none). */
+  gstRate?: number;
+}
+
+// ── Samples ────────────────────────────────────────────────────
+export interface SampleItem {
+  key: string;
+  /** The purchase it came from. */
+  stockId: string;
+  productId: string;
+  productName: string;
+  qty: number;
+  unit: Unit;
+}
+
+/** Samples given to one customer. */
+export interface SampleIssue extends Stamped {
+  date: string; // yyyy-mm-dd
+  /** Set when the name is a saved customer. */
+  customerId?: string;
+  customerName: string;
+  /** The member who issued them. */
+  issuedBy: string;
+  items: SampleItem[];
 }
 
 export interface Purchase extends Stamped {
@@ -98,18 +130,78 @@ export interface Voucher extends Stamped {
   mode: PaymentMode;
 }
 
-// ── Invoices (sales billed to customers) ───────────────────────
-export const GST_RATES = [0, 5, 12, 18, 28] as const;
-export type GstRate = (typeof GST_RATES)[number];
+// ── Receipts (money received) ──────────────────────────────────
+/** The first choice of receipt type; anything else is typed under "Others". */
+export const BILL_RECEIPT = 'Payment from bills';
+export const RECEIPT_TYPES = [BILL_RECEIPT, 'Others'] as const;
+export type ReceiptTypeChoice = (typeof RECEIPT_TYPES)[number];
+export interface Receipt extends Stamped {
+  /** Transaction date, yyyy-mm-dd. */
+  date: string;
+  /** "Payment from bills", or what was typed under "Others". */
+  type: string;
+  receivedFrom: string;
+  /** Set when "received from" is a saved customer; it then posts to their ledger. */
+  customerId?: string;
+  amount: number;
+  mode: PaymentMode;
+  /** Bank: reference number. UPI: UTR number. Cash: who took the cash. */
+  reference: string;
+  /** Set on the payment recorded when a proforma was sold as paid. */
+  invoiceId?: string;
+}
 
+// ── Sale invoices, estimates and proforma invoices ─────────────
 /** Intra-state supply is taxed as CGST + SGST; inter-state as IGST. */
 export type SupplyType = 'intra' | 'inter';
 
 /** Same shape as a purchase line: product, quantity, unit and rate. */
 export type InvoiceItem = PurchaseItem;
 
+/** Where goods are delivered, when that isn't the buyer's own address. */
+export interface Consignee {
+  name: string;
+  address: string;
+  phone: string;
+  gstin: string;
+}
+
+/** What a tax invoice prints about delivery and references. Only filled fields are kept. */
+export interface Dispatch {
+  ewayBillNo?: string;
+  deliveryNote?: string;
+  deliveryNoteDate?: string;
+  paymentTerms?: string;
+  /** The proforma invoice chosen as the reference on the New Sale Invoice form. */
+  proforma?: string;
+  otherReferences?: string;
+  buyerOrderNo?: string;
+  buyerOrderDate?: string;
+  dispatchDocNo?: string;
+  dispatchedThrough?: string;
+  destination?: string;
+  billOfLading?: string;
+  vehicleNo?: string;
+  termsOfDelivery?: string;
+  /** Left out when the goods go to the buyer. */
+  consignee?: Consignee;
+  /** Left out when the goods leave from our own address. */
+  dispatchFrom?: string;
+}
+
 export interface Invoice extends Stamped {
   date: string; // yyyy-mm-dd
+  /** Sale invoices only. */
+  dispatch?: Dispatch;
+  // The next six are on proforma invoices only, and are set by the database.
+  /** The quotation it was converted from. */
+  sourceQuotation?: string;
+  /** The sale invoice made from it. */
+  invoiceId?: string;
+  saleType?: 'payment' | 'credit';
+  utr?: string;
+  creditStatus?: 'pending' | 'rejected';
+  creditRequestedBy?: string;
   customerId: string;
   /** Customer details as they were when the invoice was made. */
   billTo: {
@@ -120,7 +212,8 @@ export interface Invoice extends Stamped {
     gstNumber: string;
   };
   items: InvoiceItem[];
-  gstRate: GstRate;
+  /** The single GST rate of the document; empty when its lines differ. */
+  gstRate?: number;
   supplyType: SupplyType;
   subtotal: number;
   /** Total GST (CGST + SGST, or IGST). */

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useLocation, useNavigate, useOutlet } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft } from 'lucide-react';
@@ -10,14 +10,12 @@ import { AamwalaButton } from '../ui/AamwalaButton';
 import { RipeningLoader } from '../ui/RipeningLoader';
 import { ScrollProgress } from '../motion/ScrollProgress';
 import { AmbientBackdrop } from './AmbientBackdrop';
-import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
-/** Shell for every signed-in page: sidebar, top bar, back button and the animated page area. */
+/** Shell for every signed-in page: top bar, back button and the animated page area. */
 export function AppLayout() {
   const outlet = useOutlet();
   const { pathname } = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const home = ROLE_HOME[useUser().role];
   // back to the previous page; home if this one was opened directly
@@ -38,9 +36,8 @@ export function AppLayout() {
       >
         Skip to content
       </a>
-      <Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} />
-      <div className="flex min-h-dvh flex-col lg:pl-[284px]">
-        <TopBar onMenu={() => setMenuOpen(true)} />
+      <div className="flex min-h-dvh flex-col">
+        <TopBar />
         <main id="main" className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
           {pathname !== home && (
             <div className="mb-5">

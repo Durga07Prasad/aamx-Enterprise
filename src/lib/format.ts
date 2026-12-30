@@ -101,3 +101,11 @@ export function amountInWords(amount: number): string {
   if (paise) words += ` and ${belowHundred(paise)} Paise`;
   return `${words} Only`;
 }
+
+const short = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
+/** "₹3.4L", "₹1.2Cr": for axes and other tight places. */
+export function formatCompactINR(n: number) {
+  const size = Math.abs(n);
+  const [unit, divide] = size >= 1e7 ? ['Cr', 1e7] : size >= 1e5 ? ['L', 1e5] : size >= 1e3 ? ['K', 1e3] : ['', 1];
+  return `${n < 0 ? '−' : ''}₹${short.format(size / Number(divide))}${unit}`;
+}

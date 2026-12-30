@@ -1,4 +1,4 @@
-import type { GstRate, InvoiceItem, SupplyType } from '../data/types';
+import type { InvoiceItem, SupplyType } from '../data/types';
 import { BUSINESS } from './business';
 
 /*
@@ -20,38 +20,74 @@ export function supplyTypeFor(customerGst: string): SupplyType {
   return !code || code === BUSINESS.stateCode ? 'intra' : 'inter';
 }
 
-export interface InvoiceTotals {
-  subtotal: number;
-  taxAmount: number;
+/** Half of one line's GST: its CGST, or its SGST. */
+const halfTax = (item: InvoiceItem, fallback: number) => paise((item.total * (item.gstRate ?? fallback)) / 200);
+
+/** The GST on one line. `fallback` covers lines saved before GST was typed per line. */
+export const lineTax = (item: InvoiceItem, fallback = 0) => paise(2 * halfTax(item, fallback));
+
+/** One line's price with its GST included. */
+export const lineAmount = (item: InvoiceItem, fallback = 0) => paise(item.total + lineTax(item, fallback));
+
+export const itemsAmount = (items: InvoiceItem[]) => paise(items.reduce((s, i) => s + lineAmount(i), 0));
+
+/** "GST 5% included", for records that keep GST as text. */
+export function gstSummary(items: InvoiceItem[]) {
+  const rates = [...new Set(items.map((i) => i.gstRate ?? 0))].sort((a, b) => a - b);
+  return rates.length ? `GST ${rates.map((r) => `${r}%`).join(', ')} included` : '';
+}
+
+/** The single rate shared by every line, if there is one. */
+export function commonRate(items: InvoiceItem[]) {
+  const rates = new Set(items.map((i) => i.gstRate ?? 0));
+  return rates.size === 1 ? [...rates][0] : undefined;
+}
+
+/** Tax on all the lines that share one rate. */
+export interface TaxRow {
+  rate: number;
   /** Each of CGST and SGST (intra-state); 0 for inter-state. */
   cgst: number;
   sgst: number;
   /** IGST (inter-state); 0 for intra-state. */
   igst: number;
+}
+
+export interface InvoiceTotals {
+  subtotal: number;
+  taxAmount: number;
+  rows: TaxRow[];
   roundOff: number;
   total: number;
 }
 
-export function invoiceTotals(items: InvoiceItem[], gstRate: GstRate, supplyType: SupplyType): InvoiceTotals {
+export function invoiceTotals(items: InvoiceItem[], supplyType: SupplyType, fallbackRate = 0): InvoiceTotals {
   const subtotal = paise(items.reduce((s, i) => s + i.total, 0));
-  let cgst = 0;
-  let sgst = 0;
-  let igst = 0;
-  if (supplyType === 'intra') {
-    cgst = paise((subtotal * gstRate) / 200);
-    sgst = cgst;
-  } else {
-    igst = paise((subtotal * gstRate) / 100);
+  const halves = new Map<number, number>();
+  for (const i of items) {
+    const rate = i.gstRate ?? fallbackRate;
+    halves.set(rate, paise((halves.get(rate) ?? 0) + halfTax(i, fallbackRate)));
   }
-  const taxAmount = paise(cgst + sgst + igst);
+  const rows = [...halves]
+    .sort(([a], [b]) => a - b)
+    .map(([rate, half]): TaxRow =>
+      supplyType === 'inter' ? { rate, cgst: 0, sgst: 0, igst: paise(2 * half) } : { rate, cgst: half, sgst: half, igst: 0 },
+    );
+  const taxAmount = paise(rows.reduce((s, r) => s + r.cgst + r.sgst + r.igst, 0));
   const exact = paise(subtotal + taxAmount);
   const total = Math.round(exact);
-  return { subtotal, taxAmount, cgst, sgst, igst, roundOff: paise(total - exact), total };
+  return { subtotal, taxAmount, rows, roundOff: paise(total - exact), total };
 }
 
-/** Splits a stored invoice's tax back into CGST/SGST or IGST for display. */
-export function taxBreakup(inv: { taxAmount: number; supplyType: SupplyType }) {
-  if (inv.supplyType === 'inter') return { cgst: 0, sgst: 0, igst: inv.taxAmount };
-  const half = paise(inv.taxAmount / 2);
-  return { cgst: half, sgst: paise(inv.taxAmount - half), igst: 0 };
+/** Label and amount for each tax line shown under the items. */
+export function taxLines(rows: TaxRow[], supplyType: SupplyType): [string, number][] {
+  return rows.flatMap((r): [string, number][] => {
+    if (!r.rate) return [['GST @ 0%', 0]];
+    return supplyType === 'intra'
+      ? [
+          [`CGST @ ${r.rate / 2}%`, r.cgst],
+          [`SGST @ ${r.rate / 2}%`, r.sgst],
+        ]
+      : [[`IGST @ ${r.rate}%`, r.igst]];
+  });
 }

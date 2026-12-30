@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
-import { CalendarDays, LogOut, Menu, User as UserIcon } from 'lucide-react';
+import { CalendarDays, LogOut, User as UserIcon } from 'lucide-react';
 import { useAuth, useUser } from '../../auth/AuthContext';
 import { ROLE_META } from '../../auth/roles';
 import { formatLongDate, formatShortDate, initials } from '../../lib/format';
@@ -119,7 +119,7 @@ function UserMenu() {
   );
 }
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+export function TopBar() {
   const user = useUser();
   const now = useNow(60_000);
 
@@ -152,18 +152,11 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
 
       <div className="relative grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={onMenu}
-            aria-label="Open menu"
-            className="focus-ring grid size-11 shrink-0 place-items-center rounded-full border border-gold/45 bg-white/60 text-ink lg:hidden"
-          >
-            <Menu className="size-5" />
-          </button>
           <Link to="/" className="focus-ring group flex min-w-0 items-center gap-2 rounded-lg" aria-label="AamX Enterprises home">
-            <span className="truncate font-display text-[20px] font-semibold tracking-[-0.01em] text-ink">
-              Aam<span className="italic text-gold-deep">X</span>
-              <span className="hidden sm:inline"> Enterprises</span>
+            <img src="/aamx-logo.png" alt="" width={480} height={117} className="h-5 w-auto shrink-0 md:h-6" />
+            <span aria-hidden="true" className="hidden h-6 w-px shrink-0 bg-ink/25 md:block" />
+            <span className="hidden truncate font-display text-[18px] font-semibold tracking-[-0.01em] text-ink md:block">
+              AamX Enterprises
             </span>
           </Link>
         </div>

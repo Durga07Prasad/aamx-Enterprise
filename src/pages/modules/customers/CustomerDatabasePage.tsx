@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, Pencil, Search, Trash, UserPlus, Users } from 'lucide-react';
+import { Eye, FileSpreadsheet, Pencil, Search, Trash, UserPlus, Users } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
+import { canDeleteRecords, canEditRecords } from '../../../auth/roles';
 import { describeSaveError, useCollection } from '../../../data/db';
 import { customersRepo } from '../../../data/repos';
 import type { Customer } from '../../../data/types';
@@ -10,7 +11,9 @@ import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { Sheet } from '../../../components/ui/Sheet';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
-import { formatDate, formatINR } from '../../../lib/format';
+import { downloadExcel } from '../../../lib/excel';
+import { formatDate, formatINR, todayISODate } from '../../../lib/format';
+import { customerTable, guarantorText } from '../../../lib/reports';
 import { modulePath } from '../../../lib/modules';
 import { ease, fadeUp, stagger } from '../../../lib/motion';
 import { moduleCrumbs } from '../shared';
@@ -24,7 +27,8 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
   const user = useUser();
   const toast = useToast();
   // Only the Super Admin changes or removes records; the database enforces it.
-  const isOwner = user.role === 'super_admin';
+  const mayEdit = canEditRecords(user.role);
+  const mayDelete = canDeleteRecords(user.role);
   const customers = useCollection(customersRepo);
   const [query, setQuery] = useState('');
   const [viewing, setViewing] = useState<Customer | null>(null);
@@ -39,22 +43,25 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
     : sorted;
   const active = customers.filter((c) => c.active).length;
 
-  const guarantorText = (c: Customer) => {
-    if (c.guarantorType === 'Company') return 'Company';
-    if (c.guarantorType === 'Company staff') return `Company staff — ${c.guarantorRef}`;
-    const g = customers.find((x) => x.id === c.guarantorRef);
-    return `Other customer — ${g ? `${g.companyName} (${g.id})` : c.guarantorRef}`;
-  };
-
   return (
     <motion.div variants={stagger(0.07)} initial="hidden" animate="show">
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="Customer Database"
         aside={
-          <AamwalaButton to={modulePath('new-customer')} variant="primary" icon={<UserPlus className="size-[18px]" />}>
-            New customer
-          </AamwalaButton>
+          <div className="flex flex-wrap gap-3">
+            <AamwalaButton
+              variant="gold"
+              icon={<FileSpreadsheet className="size-[18px]" />}
+              disabled={!customers.length}
+              onClick={() => downloadExcel(`AamX-Customers-${todayISODate()}`, 'Customers', customerTable(customers))}
+            >
+              Export to Excel
+            </AamwalaButton>
+            <AamwalaButton to={modulePath('new-customer')} variant="primary" icon={<UserPlus className="size-[18px]" />}>
+              New customer
+            </AamwalaButton>
+          </div>
         }
       />
 
@@ -117,14 +124,16 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
                     <AamwalaButton size="icon" variant="ghost" aria-label={`View ${c.companyName}`} title="View" onClick={() => setViewing(c)}>
                       <Eye className="size-[18px]" />
                     </AamwalaButton>
-                    {isOwner && (
+                    {mayEdit && (
                       <>
                         <AamwalaButton size="icon" variant="ghost" aria-label={`Edit ${c.companyName}`} title="Edit" onClick={() => setEditing(c)}>
                           <Pencil className="size-[17px]" />
                         </AamwalaButton>
-                        <AamwalaButton size="icon" variant="danger" aria-label={`Delete ${c.companyName}`} title="Delete" onClick={() => setDeleting(c)}>
-                          <Trash className="size-[17px]" />
-                        </AamwalaButton>
+                        {mayDelete && (
+                          <AamwalaButton size="icon" variant="danger" aria-label={`Delete ${c.companyName}`} title="Delete" onClick={() => setDeleting(c)}>
+                            <Trash className="size-[17px]" />
+                          </AamwalaButton>
+                        )}
                       </>
                     )}
                   </div>
@@ -147,7 +156,7 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
               <AamwalaButton variant="ghost" onClick={() => setViewing(null)}>
                 Close
               </AamwalaButton>
-              {isOwner && (
+              {mayEdit && (
                 <AamwalaButton
                   variant="primary"
                   icon={<Pencil className="size-4" />}
@@ -178,7 +187,7 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
                 { label: 'GST number', value: viewing.gstNumber },
                 { label: 'Billing address', value: viewing.billingAddress, wide: true },
                 { label: 'Credit limit', value: formatINR(viewing.creditLimit) },
-                { label: 'Guarantor', value: guarantorText(viewing) },
+                { label: 'Guarantor', value: guarantorText(viewing, customers) },
                 { label: 'Added on', value: formatDate(viewing.createdAt) },
                 { label: 'Last updated', value: viewing.updatedAt ? formatDate(viewing.updatedAt) : 'Never' },
               ]}

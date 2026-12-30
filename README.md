@@ -21,12 +21,13 @@ npm run preview    # serve the production build
 ## Sign-in
 
 Accounts live in Supabase Auth; there are no built-in logins. Everyone,
-the owner included, starts with **Request access** on the sign-in card.
+the owner included, starts with **Request access** on the sign-in card. Sign-in
+asks only for email and password; the account's role decides which page opens.
 
 **The first Super Admin** (once per project):
 
 1. On the sign-in card choose *Request access* and register with the owner's
-   email and a strong password (any account type).
+   email and a strong password.
 2. Promote that account, in the Supabase dashboard's SQL Editor or with the CLI:
 
    ```sql
@@ -37,14 +38,12 @@ the owner included, starts with **Request access** on the sign-in card.
    npx supabase db query --remote=<project-ref> --yes "select private.promote_super_admin('owner@example.com')"
    ```
 
-3. Sign in with **Super Admin** selected. The account gets employee ID
+3. Sign in. The account gets employee ID
    `Amx-E-001` and lands on `/super-admin`.
 
-After that, Admins and Team members use **Request access** and the Super Admin
-approves them (see below). Pick the matching role on the sign-in card: a
-correct email and password with the wrong role is rejected, with the same
-message as any other failed sign-in. *Keep me signed in* keeps the session in
-this browser; unticked, it ends when the tab closes.
+After that, Admins and Users use **Request access** and the Super Admin
+approves them (see below). *Keep me signed in* keeps the session in this
+browser; unticked, it ends when the tab closes.
 
 ## Account approval
 
@@ -52,7 +51,7 @@ New Admin and Team (User) accounts must be approved by the Super Admin before
 they can sign in. Super Admin accounts can't be requested.
 
 1. **Request** — on the sign-in card, *Request access*: name, work email,
-   mobile, account type (Admin / User) and a password (8+ characters with an
+   mobile and a password (8+ characters with an
    uppercase letter, a lowercase letter and a number). The account is saved as
    **pending**.
 2. **Review** — the Super Admin sees a badge in the sidebar and on the
@@ -101,18 +100,19 @@ the 2-second colour fade). All scene colours live in `src/lib/scenes.ts`.
 | New entries (7)     | ✓ | ✓ | ✓ |
 | Management (4)      | ✓ | ✓ |   |
 | Ledgers & records (5) | ✓ | ✓ |   |
-| Reports, Business Analytics | ✓ | ✓ |   |
-| Accounts & Approvals, Backup & Data, Settings | ✓ |   |   |
+| Reports | ✓ | ✓ |   |
+| Business Analytics, Accounts & Approvals, Backup & Data, Settings | ✓ |   |   |
+| Edit records | ✓ | ✓ |   |
+| Delete records | ✓ |   |   |
 
 Opening another role's dashboard redirects to your own; signed-out visitors go
 to `/login`. Every dashboard starts with New entries.
 
 > **Security:** the checks in the browser only decide what the UI shows. The
 > rules that matter are enforced by the database (row level security, below):
-> only approved accounts can read anything, Admins and Team members can add
-> entries but not edit or delete them, only the Super Admin can edit or delete
-> records and approve accounts, and invoices can't be edited or deleted by
-> anyone.
+> only approved accounts can read anything and add entries, Admins and the
+> Super Admin can edit records, and only the Super Admin can delete them,
+> approve credit sales and manage accounts.
 
 ## What is built
 
@@ -120,18 +120,27 @@ to `/login`. Every dashboard starts with New entries.
 | ------ | ------ |
 | New Customer (`Amx-C-001`…) | Built: credit limit, guarantor (company / staff / other customer), GST check |
 | New Agent (`Amx-A-001`…) | Built: factory, GST, bank details |
-| New Purchase Entry | Built: purchase number typed by hand (unique, case-insensitive), factory from agents, batch code, product sheet (qty × rate), Paid / Partial / Credit with balance payable, bill photo upload |
-| New Invoice (`Amx-INV-001`…) | Built: active customer from the database, product sheet (qty × rate), GST 0/5/12/18/28 % as CGST + SGST (same state, or no GSTIN) or IGST (other state), round-off to the rupee, credit-limit warning, print / save as PDF. Each invoice posts to the Customer Ledger as a debit. Seller GSTIN and state are in `src/lib/business.ts` |
+| New Purchase Entry | Built: numbered by financial year as the stock ID (`AMX/ST/001/26-27`), factory from agents, batch code, product sheet (qty × rate + GST %), Paid / Partial / Credit with balance payable, bill photo upload |
+| Estimate / Quotation (`AMX/QO/001/2026-27`) and Proforma Invoice (`AMX/PI/001/2026-27`) | Built: listed with who made them, open from the right, edited by Admins and the Super Admin, deleted by the Super Admin, printed on the same ruled sheet as sale invoices. ⋮ converts a quotation to a proforma (the quotation is removed), and a proforma to a sale invoice: paid (with its UTR number) or on credit (after the Super Admin approves) |
+| New Products | Built: item name, HSN, categories (search, add new, tick boxes), product ID typed by hand |
+| New Sale Invoice (`AMX/001/26-27`…) | Built: active customer from the database, product sheet (qty × rate + GST % typed per line), GST worked out as CGST + SGST (same state, or no GSTIN) or IGST (other state), round-off to the rupee, credit-limit warning, print / save as PDF. Each invoice posts to the Customer Ledger as a debit. The form also takes the proforma invoice it refers to (which fills the customer and products and marks that proforma as invoiced), consignee (ship to), dispatch from, e-Way bill and the delivery details. A sale invoice prints as a tax invoice (`TaxInvoiceDocument.tsx`); quotations and proformas print on a ruled sheet (`SaleDocument.tsx`). The letterhead is `LETTERHEAD` in `src/lib/business.ts`; the bank account printed on tax invoices is entered on this page by the Super Admin and kept in the database, not in the code |
+| New Receipt Entry | Built: entry form only. Receipt number typed by hand, transaction date, receipt type (Payment from bills, or Others and type it), "received from", Bank (reference number) / UPI (UTR number) / Cash (received by); a saved customer’s receipt is credited to their ledger |
 | New Voucher Entry | Built: voucher number typed by hand (unique, case-insensitive); "Paid to" changes with voucher type (factory list, purchase list, free text, particulars) |
-| Purchase Management | Built: search by number, factory or batch, view with bill photo; edit and delete (Super Admin) |
-| Voucher Management | Built: totals per type, search by number, view sheet, print / save as PDF; edit and delete (Super Admin) |
-| Customer Database | Built: active first then inactive, view; edit (incl. status) and delete (Super Admin) |
-| Customer Ledger | Built: every customer from the database with credit limit, outstanding, available credit and a statement. Invoices post into it as debits; receipts will post as credits once that module exists (`src/lib/ledger.ts`) |
-| Accounts & Approvals | Built: approve / reject access requests, choose the role, disable / restore accounts, audit of who decided |
+| Purchase Management | Built: search by stock ID, factory or batch, view with bill photo; edit (Admin, Super Admin) and delete (Super Admin); the same stock view as Inventory Management |
+| Sample Issue | Built: several products to one customer, each from a stock ID, with the member who issued them; can't sample more than a stock brought in; edit (Admin, Super Admin) and delete (Super Admin) |
+| Inventory Management | Built: purchased, sold, samples and remaining, by product or by stock ID (`src/lib/stock.ts`); sales come out of the oldest stock first |
+| Sales Management | Built: every sale invoice with search, view and print / save as PDF; edit (Admin, Super Admin) and delete (Super Admin), which the ledger and stock follow |
+| Voucher Management | Built: money credited (receipts), debited (vouchers) and the balance; totals per type, search by number, view sheet, print / save as PDF; edit (Admin, Super Admin) and delete (Super Admin) |
+| Receipts Management | Built: the same money bar; totals for bill payments and others, search, view sheet, print / save as PDF; edit (Admin, Super Admin) and delete (Super Admin) |
+| Customer Database | Built: active first then inactive, view; edit incl. status (Admin, Super Admin) and delete (Super Admin); export to Excel (.xlsx) |
+| Agent Database | Built: every agent from New Agent with search and view; edit (Admin, Super Admin) and delete (Super Admin); export to Excel (.xlsx) |
+| Reports | Built: ten sections — Sales, Purchases, Expenses, Payments, Customer Outstanding, Supplier Outstanding, Stock, Profit & Loss, GST, Cash & Bank — each with its own views (`src/lib/reportSections.ts`). Period views ask for the financial year and from/to dates, then Generate. Purchase reports total the amount, amount paid and balance. Each prints on the letterhead (A4 landscape) and exports to Excel (`src/lib/reports.ts`, `src/lib/excel.ts`). The Daily closing balance takes an opening balance you type; it is not saved |
+| Business Analytics | Built (Super Admin, also at `/analytics`): Overview, Sales, Customers, Suppliers, Stock and Finance, worked out live from the records, with period / product / customer / state filters, compare, drill-down, light and dark, CSV and PDF. Each formula is in `src/lib/analytics/metrics.ts`; the data comes in through `src/data/analytics.ts`. No sample data. Not recorded on the site, so not shown: marketing, acquisition cost, targets, fulfilment time, returns, wastage, bank balance |
+| Backup & Data | Built (Super Admin, also at `/data`): a count and last change for every kind of record, and a JSON download of everything (bill photos included) or of one kind (`src/data/backup.ts`). The file carries a SHA-256 of its data. No schedule, restore or import yet; the file is not encrypted, and passwords are never in it |
+| Customer Ledger | Built: every customer with credit limit, outstanding and available credit. Open splits the page: details on the small side; Print ledger and the statement on the big side: date, description, and Total balance over Debit and Credit, with the gross totals at the foot. The statement lists sale invoices only, as credit to the company; outstanding in the list still counts receipts (`src/lib/ledger.ts`) |
+| Agent Ledger | Built: the same for factories. The statement lists purchases only, as debit from the company |
+| Accounts & Approvals | Built: approve / reject access requests, choose the role and switch it later, Active (signed in now) / Inactive (logged out), disable / restore accounts, audit of who decided |
 | All other modules | "Coming soon" page |
-
-New Products is still pending, so the database starts with a few products
-(`Amx-PR-001`…`007`, seeded by the migration).
 
 ## Project layout
 
@@ -173,7 +182,7 @@ The data lives in the Supabase project **aamx-enterprise** (region Mumbai,
   the account is still in the expected state.
 - **Records:** one table per record type (`customers`, `agents`, `products`,
   `purchases`, `vouchers`, `invoices`). The database issues
-  customer, agent, invoice and employee numbers (`Amx-C-001`, `Amx-INV-001`, `Amx-E-001`…) inside the save, so
+  customer, agent, invoice and employee numbers (`Amx-C-001`, `AMX/001/26-27`, `Amx-E-001`…) inside the save, so
   numbers never repeat and invoices have no gaps. It also sets `createdAt` and
   `createdBy` from the signed-in account; the browser can't forge them.
   Purchase and voucher numbers are typed by hand and unique regardless of case. A customer

@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useInView } from 'motion/react';
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Eye, Layers, Pencil, Plus, Printer, Search, Trash, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
+import { canDeleteRecords, canEditRecords } from '../../../auth/roles';
 import { authService } from '../../../auth/authService';
 import { describeSaveError, useCollection } from '../../../data/db';
 import { vouchersRepo } from '../../../data/repos';
@@ -12,8 +13,9 @@ import { Sheet } from '../../../components/ui/Sheet';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useToast } from '../../../components/ui/Toast';
 import { usePrint } from '../../../components/ui/Print';
-import { amountInWords, formatDate, formatINR, formatINRWhole } from '../../../lib/format';
-import { useCountUp } from '../../../lib/hooks';
+import { MoneyStrip } from '../../../components/ui/MoneyStrip';
+import { SummaryBox } from '../../../components/ui/SummaryBox';
+import { amountInWords, formatDate, formatINR } from '../../../lib/format';
 import { modulePath } from '../../../lib/modules';
 import { ease, fadeUp, stagger } from '../../../lib/motion';
 import { moduleCrumbs } from '../shared';
@@ -21,47 +23,6 @@ import type { ModuleProps } from '../types';
 import { VOUCHER_ACCENT, VOUCHER_ICON, describeVoucher } from './voucherMeta';
 import { VoucherDocument } from './VoucherDocument';
 import { VoucherForm } from './VoucherForm';
-import type { LucideIcon } from 'lucide-react';
-
-function SummaryBox({ label, amount, count, icon: Icon, accent, highlight }: { label: string; amount: number; count: number; icon: LucideIcon; accent: string; highlight?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true });
-  const shown = useCountUp(amount, inView, 1.2);
-  return (
-    <motion.div
-      ref={ref}
-      variants={fadeUp}
-      className={
-        highlight
-          ? 'relative overflow-hidden rounded-[22px] border border-gold/50 p-5 text-cream shadow-[0_20px_40px_-24px_rgba(20,56,32,.9)]'
-          : 'glass relative overflow-hidden rounded-[22px] p-5'
-      }
-      style={highlight ? { background: 'linear-gradient(135deg,#1F4D2B,#143820)' } : undefined}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <span
-          className="grid size-10 place-items-center rounded-xl border"
-          style={highlight ? { borderColor: 'rgba(234,215,166,.4)', color: '#EAD7A6' } : { borderColor: `${accent}55`, background: `${accent}14`, color: '#1F4D2B' }}
-        >
-          <Icon className="size-[19px]" />
-        </span>
-        <span
-          className={highlight ? 'rounded-full bg-white/10 px-2.5 py-1 text-[11.5px] font-extrabold text-gold-soft' : 'rounded-full bg-ink/[0.05] px-2.5 py-1 text-[11.5px] font-extrabold text-ink-soft'}
-        >
-          {count} {count === 1 ? 'voucher' : 'vouchers'}
-        </span>
-      </div>
-      <p className={highlight ? 'mt-4 text-[12.5px] font-bold uppercase tracking-[0.12em] text-gold-soft' : 'mt-4 text-[12.5px] font-bold uppercase tracking-[0.12em] text-ink-soft'}>
-        {label}
-      </p>
-      <p className="mt-1 font-display text-[26px] font-semibold leading-none tabular">
-        <span className="sr-only">{formatINRWhole(amount)}</span>
-        <span aria-hidden="true">{formatINRWhole(shown)}</span>
-      </p>
-      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: accent, opacity: highlight ? 0.8 : 0.55 }} />
-    </motion.div>
-  );
-}
 
 export default function VoucherManagementPage({ mod }: ModuleProps) {
   const user = useUser();
@@ -76,8 +37,8 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
   const [deleting, setDeleting] = useState<Voucher | null>(null);
   const [removing, setRemoving] = useState(false);
 
-  // Only the Super Admin changes or removes records; the database enforces it.
-  const isOwner = user.role === 'super_admin';
+  const mayEdit = canEditRecords(user.role);
+  const mayDelete = canDeleteRecords(user.role);
 
   const totals = VOUCHER_TYPES.map((t) => {
     const list = vouchers.filter((v) => v.type === t);
@@ -104,10 +65,12 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
         }
       />
 
+      <MoneyStrip />
+
       <motion.section variants={stagger(0.05)} aria-label="Totals by voucher type" className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryBox label="All vouchers" amount={grand} count={vouchers.length} icon={Layers} accent="#F4A300" highlight />
+        <SummaryBox label="All vouchers" amount={grand} count={vouchers.length} noun="voucher" icon={Layers} accent="#F4A300" highlight />
         {totals.map((t) => (
-          <SummaryBox key={t.type} label={t.type} amount={t.amount} count={t.count} icon={VOUCHER_ICON[t.type]} accent={VOUCHER_ACCENT[t.type]} />
+          <SummaryBox key={t.type} label={t.type} amount={t.amount} count={t.count} noun="voucher" icon={VOUCHER_ICON[t.type]} accent={VOUCHER_ACCENT[t.type]} />
         ))}
       </motion.section>
 
@@ -136,7 +99,7 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
           <span>Voucher no.</span>
           <span>Date</span>
           <span>Description</span>
-          <span className="text-right">Amount</span>
+          <span className="text-right">Debited</span>
           <span className="text-right">Actions</span>
         </div>
         {rows.length === 0 ? (
@@ -172,17 +135,17 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
                         </span>
                       </span>
                     </div>
-                    <span className="font-display text-[17px] font-semibold tabular text-ink lg:text-right">{formatINR(v.amount)}</span>
+                    <span className="font-display text-[17px] font-semibold tabular text-ember lg:text-right">− {formatINR(v.amount)}</span>
                     <div className="flex justify-end gap-2">
                       <AamwalaButton size="icon" variant="ghost" aria-label={`View voucher ${v.id}`} title="View" onClick={() => setViewing(v)}>
                         <Eye className="size-[18px]" />
                       </AamwalaButton>
-                      {isOwner && (
+                      {mayEdit && (
                         <AamwalaButton size="icon" variant="ghost" aria-label={`Edit voucher ${v.id}`} title="Edit" onClick={() => setEditing(v)}>
                           <Pencil className="size-[17px]" />
                         </AamwalaButton>
                       )}
-                      {isOwner && (
+                      {mayDelete && (
                         <AamwalaButton size="icon" variant="danger" aria-label={`Delete voucher ${v.id}`} title="Delete" onClick={() => setDeleting(v)}>
                           <Trash className="size-[17px]" />
                         </AamwalaButton>
@@ -222,7 +185,7 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
         {viewing && (
           <>
             <div className="mb-5 rounded-[22px] border border-gold/50 bg-[linear-gradient(135deg,#FFF3D6,#FFE2A3)] p-5">
-              <p className="text-[11.5px] font-extrabold uppercase tracking-[0.18em] text-gold-deep">Amount paid</p>
+              <p className="text-[11.5px] font-extrabold uppercase tracking-[0.18em] text-gold-deep">Amount debited</p>
               <p className="mt-1 font-display text-[34px] font-semibold leading-none tabular text-ink">{formatINR(viewing.amount)}</p>
               <p className="mt-2 text-[13px] font-semibold italic text-ink-soft">{amountInWords(viewing.amount)}</p>
             </div>

@@ -3,15 +3,14 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { Eye, EyeOff, Mail, KeyRound, Check, Hourglass, UserPlus } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { AuthError, authService, type RequestableRole } from '../auth/authService';
-import { ROLE_HOME, ROLE_META, type Role } from '../auth/roles';
+import { AuthError, authService } from '../auth/authService';
+import { ROLE_HOME, type Role } from '../auth/roles';
 import { useScene } from '../components/scene/SceneContext';
 import { useSplitTransition } from '../components/effects/MangoSplitTransition';
 import { Wordmark } from '../components/brand/Wordmark';
-import { LeafGlyph, ROLE_ICON } from '../components/brand/icons';
+import { LeafGlyph } from '../components/brand/icons';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
 import { FloatingInput } from '../components/ui/FloatingInput';
-import { RoleSelector } from '../components/ui/RoleSelector';
 import { MODULES_BY_SLUG, canOpenModule } from '../lib/modules';
 import { cardIn, ease, fadeUp, shakeKeyframes } from '../lib/motion';
 import { firstName } from '../lib/format';
@@ -66,7 +65,6 @@ export default function LoginPage() {
   const reduce = useReducedMotion();
   const { scene, sceneTheme: theme } = useScene();
 
-  const [role, setRole] = useState<Role>('super_admin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -82,9 +80,6 @@ export default function LoginPage() {
   const transitioning = useRef(false);
 
   if (user && !transitioning.current) return <Navigate to={ROLE_HOME[user.role]} replace />;
-
-  const meta = ROLE_META[role];
-  const RoleIcon = ROLE_ICON[role];
 
   const fail = (message: string) => {
     setNotice(null);
@@ -106,7 +101,7 @@ export default function LoginPage() {
     setNotice(null);
     setLoading(true);
     try {
-      const signedIn = await authService.login({ email, password, role, remember });
+      const signedIn = await authService.login({ email, password, remember });
       transitioning.current = true;
       const dest = safeReturnPath(signedIn.role, (location.state as { from?: unknown } | null)?.from);
       playTransition({
@@ -131,7 +126,7 @@ export default function LoginPage() {
       } else if (code === 'unavailable') {
         fail(err instanceof AuthError && err.detail ? err.detail : 'Sign-in isn’t available right now. Please try again shortly.');
       } else {
-        fail(`Those details don’t match a ${meta.label} account. Check them and try again.`);
+        fail('That email and password don’t match. Check them and try again.');
       }
     }
   };
@@ -146,10 +141,9 @@ export default function LoginPage() {
     setMode('request');
   };
 
-  const backToSignIn = (prefill?: { email: string; role: RequestableRole }) => {
+  const backToSignIn = (prefill?: { email: string }) => {
     if (prefill) {
       setEmail(prefill.email);
-      setRole(prefill.role);
       setPassword('');
     }
     setMode('signin');
@@ -189,7 +183,7 @@ export default function LoginPage() {
               variants={cardIn}
               initial="hidden"
               animate="show"
-              aria-labelledby="signin-heading"
+              aria-label="Account access"
               className="relative isolate overflow-hidden rounded-[32px] border p-7 shadow-[var(--shadow-glass)] backdrop-blur-xl transition-[background-color,border-color] duration-[2000ms] sm:p-9"
               style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
             >
@@ -206,21 +200,12 @@ export default function LoginPage() {
                   transition={{ duration: 2, ease: 'easeInOut' }}
                 />
               </AnimatePresence>
-              {/* role accent hairline */}
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-10 top-0 h-[3px] rounded-b-full transition-colors duration-500"
-                style={{ backgroundColor: meta.accent }}
-              />
-              {/* soft corner glow */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-24 -top-24 -z-10 size-56 rounded-full opacity-60 blur-2xl transition-colors duration-700"
-                style={{ backgroundColor: meta.tint }}
-              />
+              {/* gold hairline and soft corner glow */}
+              <span aria-hidden="true" className="absolute inset-x-10 top-0 h-[3px] rounded-b-full bg-gold" />
+              <span aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 -z-10 size-56 rounded-full bg-gold/15 blur-2xl" />
 
               <motion.div variants={fadeUp}>
-                <Wordmark size="md" />
+                <Wordmark />
               </motion.div>
 
               <motion.div variants={fadeUp} aria-hidden="true" className="my-6 flex items-center gap-3">
@@ -238,7 +223,7 @@ export default function LoginPage() {
                     exit={{ opacity: 0, x: -24 }}
                     transition={{ duration: 0.3, ease }}
                   >
-                    <RequestAccessForm initialRole={role === 'admin' ? 'admin' : 'user'} onBack={backToSignIn} />
+                    <RequestAccessForm onBack={backToSignIn} />
                   </motion.div>
                 ) : (
                   <motion.div
@@ -248,42 +233,7 @@ export default function LoginPage() {
                     exit={{ opacity: 0, x: 24 }}
                     transition={{ duration: 0.3, ease }}
                   >
-                    <motion.div variants={fadeUp}>
-                      <RoleSelector
-                        value={role}
-                        onChange={(r) => {
-                          setRole(r);
-                          clearError();
-                        }}
-                      />
-                    </motion.div>
-
-                    <motion.div variants={fadeUp} className="mt-6 min-h-[58px]">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={role}
-                          initial={{ opacity: 0, y: 8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -8 }}
-                          transition={{ duration: 0.28, ease }}
-                          className="flex items-center gap-3"
-                        >
-                          <span
-                            className="grid size-11 shrink-0 place-items-center rounded-2xl border"
-                            style={{ borderColor: `${meta.accent}80`, background: meta.tint, color: meta.accentText }}
-                          >
-                            <RoleIcon size={21} />
-                          </span>
-                          <div>
-                            <h2 id="signin-heading" className="font-display text-[24px] font-semibold leading-tight text-ink">
-                              {meta.heading}
-                            </h2>
-                          </div>
-                        </motion.div>
-                      </AnimatePresence>
-                    </motion.div>
-
-                    <motion.form variants={fadeUp} onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
+                    <motion.form variants={fadeUp} onSubmit={onSubmit} noValidate className="space-y-4">
                       <FloatingInput
                         ref={emailRef}
                         id="email"

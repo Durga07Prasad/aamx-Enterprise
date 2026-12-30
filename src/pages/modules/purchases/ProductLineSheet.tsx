@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Plus } from 'lucide-react';
 import { useCollection } from '../../../data/db';
@@ -8,6 +8,7 @@ import { Sheet } from '../../../components/ui/Sheet';
 import { Field, ReadonlyValue, SelectInput, TextInput } from '../../../components/ui/form';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { formatINR, parseAmount } from '../../../lib/format';
+import { lineAmount, lineTax } from '../../../lib/invoice';
 import type { Errors } from '../../../lib/validate';
 
 interface Draft {
@@ -15,30 +16,44 @@ interface Draft {
   qty: string;
   unit: Unit | '';
   rate: string;
+  gst: string;
 }
-const EMPTY: Draft = { productId: '', qty: '', unit: '', rate: '' };
+const EMPTY: Draft = { productId: '', qty: '', unit: '', rate: '', gst: '5' };
 
-/** One product line with a live total (rate × quantity). Used by purchases and invoices. */
+/** One product line with a live price including GST. Used by purchases and sale documents. */
 export function ProductLineSheet({
   open,
   onClose,
   onAdd,
-  totalLabel = 'Total purchase value',
+  initial,
 }: {
   open: boolean;
   onClose: () => void;
   onAdd: (item: PurchaseItem) => void;
-  /** Label of the read-only line total. */
-  totalLabel?: string;
+  /** Change this line; omit to add one. The saved line keeps its key. */
+  initial?: PurchaseItem | null;
 }) {
   const products = useCollection(productsRepo);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [added, setAdded] = useState(0);
 
+  useEffect(() => {
+    if (!open || !initial) return;
+    setDraft({
+      productId: initial.productId,
+      qty: String(initial.qty),
+      unit: initial.unit,
+      rate: String(initial.rate),
+      gst: String(initial.gstRate ?? 0),
+    });
+  }, [open, initial]);
+
   const qty = parseAmount(draft.qty);
   const rate = parseAmount(draft.rate);
+  const gst = parseAmount(draft.gst);
   const total = Number.isFinite(qty) && Number.isFinite(rate) ? Math.round(qty * rate * 100) / 100 : 0;
+  const line = { total, gstRate: Number.isFinite(gst) && gst >= 0 && gst <= 100 ? gst : 0 } as PurchaseItem;
 
   const set = (key: keyof Draft, value: string) => {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -59,21 +74,26 @@ export function ProductLineSheet({
     if (!Number.isFinite(qty) || qty <= 0) found.qty = 'Enter a quantity above 0.';
     if (!draft.unit) found.unit = 'Choose a unit.';
     if (!Number.isFinite(rate) || rate <= 0) found.rate = 'Enter a rate above ₹0.';
+    if (!Number.isFinite(gst) || gst < 0 || gst > 100) found.gst = 'Enter the GST % from 0 to 100.';
     setErrors(found);
     if (Object.keys(found).length) {
-      const first = (['productId', 'qty', 'unit', 'rate'] as const).find((k) => found[k]);
+      const first = (['productId', 'qty', 'unit', 'rate', 'gst'] as const).find((k) => found[k]);
       if (first) document.getElementById(`line-${first}`)?.focus();
       return;
     }
-    const product = products.find((p) => p.id === draft.productId)!;
+    // an item deleted since it was sold keeps the name on the line
+    const product = products.find((p) => p.id === draft.productId);
+    const productName = product?.name ?? initial!.productName;
     onAdd({
-      key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      productId: product.id,
-      productName: product.name,
+      key: initial?.key ?? `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      productId: draft.productId,
+      productName,
+      hsn: product?.hsn || initial?.hsn || undefined,
       qty,
       unit: draft.unit as Unit,
       rate,
       total,
+      gstRate: gst,
     });
     setDraft(EMPTY);
     setErrors({});
@@ -89,12 +109,14 @@ export function ProductLineSheet({
     <Sheet
       open={open}
       onClose={close}
-      title="Add a product"
+      title={initial ? 'Change product' : 'Add a product'}
       footer={
         <>
-          <AamwalaButton variant="ghost" onClick={submit(true)} icon={<Plus className="size-4" />}>
-            Save & add another
-          </AamwalaButton>
+          {!initial && (
+            <AamwalaButton variant="ghost" onClick={submit(true)} icon={<Plus className="size-4" />}>
+              Save & add another
+            </AamwalaButton>
+          )}
           <AamwalaButton variant="primary" onClick={submit(false)}>
             Save product
           </AamwalaButton>
@@ -121,7 +143,10 @@ export function ProductLineSheet({
             value={draft.productId}
             invalid={!!errors.productId}
             placeholder="Choose a product"
-            options={products.map((p) => ({ value: p.id, label: p.name }))}
+            options={[
+              ...products.map((p) => ({ value: p.id, label: p.name })),
+              ...(initial && !products.some((p) => p.id === initial.productId) ? [{ value: initial.productId, label: initial.productName }] : []),
+            ]}
             onChange={(e) => set('productId', e.target.value)}
           />
         </Field>
@@ -134,8 +159,11 @@ export function ProductLineSheet({
         <Field id="line-rate" label="Rate per unit" error={errors.rate}>
           <TextInput id="line-rate" inputMode="decimal" prefix="₹" value={draft.rate} invalid={!!errors.rate} onChange={(e) => set('rate', e.target.value)} placeholder="0" className="tabular" />
         </Field>
-        <Field id="line-total" label={totalLabel}>
-          <ReadonlyValue id="line-total" value={formatINR(total)} emphasis />
+        <Field id="line-gst" label="GST %" error={errors.gst}>
+          <TextInput id="line-gst" inputMode="decimal" suffix="%" value={draft.gst} invalid={!!errors.gst} onChange={(e) => set('gst', e.target.value)} placeholder="e.g. 5" className="tabular" />
+        </Field>
+        <Field id="line-total" label="Price with GST" className="sm:col-span-2" hint={`${formatINR(total)} + GST ${formatINR(lineTax(line))}`}>
+          <ReadonlyValue id="line-total" value={formatINR(lineAmount(line))} emphasis />
         </Field>
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>

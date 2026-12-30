@@ -755,9 +755,37 @@ html[data-scene="night"] .rain-drop {
   display: none;
 }
 @media print {
+  /* No page margin leaves the browser no room for its date, address and page
+     number; the sheet below makes the margins instead. */
   @page {
     size: A4;
-    margin: 12mm;
+    margin: 0;
+  }
+  .print-sheet {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+  .print-sheet .print-top {
+    height: 12mm;
+    padding: 0;
+  }
+  .print-sheet .print-body {
+    padding: 0 12mm;
+  }
+  .print-sheet .print-bottom {
+    height: 18mm;
+    padding: 0;
+  }
+  /* bottom centre of every page */
+  .print-footer {
+    position: fixed;
+    right: 0;
+    bottom: 7mm;
+    left: 0;
+    text-align: center;
+    color: #5c4632;
+    font: 700 11px/1 Manrope, system-ui, sans-serif;
   }
   html,
   body {

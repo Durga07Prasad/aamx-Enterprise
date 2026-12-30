@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Ban, Eye, RotateCcw, Search, Trash, UserCheck, UserX } from 'lucide-react';
+import { ArrowLeftRight, Ban, Eye, RotateCcw, Search, Trash, UserCheck, UserX } from 'lucide-react';
 import { useAccounts, useUser } from '../../../auth/AuthContext';
 import {
   AuthError,
@@ -19,21 +19,32 @@ import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../
 import { Sheet } from '../../../components/ui/Sheet';
 import { useToast } from '../../../components/ui/Toast';
 import { formatDate, formatTime } from '../../../lib/format';
+import { useNow } from '../../../lib/hooks';
 import { ease, fadeUp, stagger } from '../../../lib/motion';
+import { CreditApprovals } from '../invoices/CreditApprovals';
 import { moduleCrumbs } from '../shared';
 import type { ModuleProps } from '../types';
 
-const STATUS: Record<AccountStatus, { tab: string; pill: string; tone: 'green' | 'grey' | 'amber' | 'red' }> = {
+/** Approved accounts show as Active while signed in, Inactive once logged out. */
+type View = 'pending' | 'active' | 'inactive' | 'disabled' | 'rejected';
+const viewOf = (a: AccountSummary): View =>
+  a.status !== 'approved' ? a.status : authService.isOnline(a) ? 'active' : 'inactive';
+
+const STATUS: Record<View, { tab: string; pill: string; tone: 'green' | 'grey' | 'amber' | 'red' }> = {
   pending: { tab: 'Pending', pill: 'Awaiting approval', tone: 'amber' },
-  approved: { tab: 'Active', pill: 'Active', tone: 'green' },
+  active: { tab: 'Active', pill: 'Active', tone: 'green' },
+  inactive: { tab: 'Inactive', pill: 'Inactive', tone: 'grey' },
   disabled: { tab: 'Disabled', pill: 'Disabled', tone: 'grey' },
   rejected: { tab: 'Rejected', pill: 'Rejected', tone: 'red' },
 };
-const TABS: AccountStatus[] = ['pending', 'approved', 'disabled', 'rejected'];
+const TABS: View[] = ['pending', 'active', 'inactive', 'disabled', 'rejected'];
+/** What the last decision on an account was. */
+const DECISION: Record<AccountStatus, string> = { pending: 'Requested', approved: 'Approved', disabled: 'Disabled', rejected: 'Rejected' };
 
-const EMPTY_TITLE: Record<AccountStatus, string> = {
+const EMPTY_TITLE: Record<View, string> = {
   pending: 'No requests waiting',
-  approved: 'No active accounts',
+  active: 'Nobody is active',
+  inactive: 'No inactive accounts',
   disabled: 'No disabled accounts',
   rejected: 'No rejected requests',
 };
@@ -41,7 +52,7 @@ const EMPTY_TITLE: Record<AccountStatus, string> = {
 const when = (iso: string) => `${formatDate(iso)}, ${formatTime(new Date(iso))}`;
 
 /** Newest requests first while pending; everything else by employee ID, then name. */
-function sortFor(status: AccountStatus) {
+function sortFor(status: View) {
   return (a: AccountSummary, b: AccountSummary) =>
     status === 'pending'
       ? b.requestedAt.localeCompare(a.requestedAt)
@@ -66,19 +77,20 @@ export default function AccountsPage({ mod }: ModuleProps) {
   const me = useUser();
   const toast = useToast();
   const accounts = useAccounts();
+  const now = useNow(15_000); // someone who goes quiet moves to Inactive
 
   const counts = useMemo(() => {
-    const c: Record<AccountStatus, number> = { pending: 0, approved: 0, disabled: 0, rejected: 0 };
-    accounts.forEach((a) => c[a.status]++);
+    const c: Record<View, number> = { pending: 0, active: 0, inactive: 0, disabled: 0, rejected: 0 };
+    accounts.forEach((a) => c[viewOf(a)]++);
     return c;
-  }, [accounts]);
+  }, [accounts, now]);
 
-  const [tab, setTab] = useState<AccountStatus>(() => (counts.pending > 0 ? 'pending' : 'approved'));
+  const [tab, setTab] = useState<View>(() => (counts.pending > 0 ? 'pending' : 'active'));
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [grantRole, setGrantRole] = useState<RequestableRole>('user');
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState<null | 'approve' | 'reject' | 'disable' | 'restore' | 'delete'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'role' | 'reject' | 'disable' | 'restore' | 'delete'>(null);
   const [confirm, setConfirm] = useState<null | 'disable' | 'delete'>(null);
 
   // Always read the live record, so the sheet reflects changes from other tabs.
@@ -88,10 +100,10 @@ export default function AccountsPage({ mod }: ModuleProps) {
   const rows = useMemo(
     () =>
       accounts
-        .filter((a) => a.status === tab)
+        .filter((a) => viewOf(a) === tab)
         .filter((a) => !q || [a.name, a.email, a.mobile, a.employeeId].some((v) => v.toLowerCase().includes(q)))
         .sort(sortFor(tab)),
-    [accounts, tab, q],
+    [accounts, tab, q, now],
   );
 
   const reviewerName = (employeeId?: string) => {
@@ -102,7 +114,8 @@ export default function AccountsPage({ mod }: ModuleProps) {
 
   const openSheet = (a: AccountSummary) => {
     setOpenId(a.id);
-    setGrantRole(a.requestedRole === 'admin' ? 'admin' : 'user');
+    // An active account starts on its current type; a request starts on User.
+    setGrantRole(a.status === 'approved' && a.role === 'admin' ? 'admin' : 'user');
     setReason('');
   };
   const closeSheet = () => {
@@ -140,7 +153,14 @@ export default function AccountsPage({ mod }: ModuleProps) {
       description: 'They’ll see this when they try to sign in.',
     });
 
-  const canDisable = (a: AccountSummary) => a.status === 'approved' && a.role !== 'super_admin' && a.id !== me.id;
+  const switchRole = (a: AccountSummary) =>
+    run('role', () => authService.changeRole(a.id, grantRole), {
+      title: `${a.name} switched to ${ROLE_META[grantRole].label}`,
+      description: 'The change applies to their account straight away.',
+    });
+
+  // Active Admin and User accounts, never your own: these can be switched or disabled.
+  const canManage = (a: AccountSummary) => a.status === 'approved' && a.role !== 'super_admin' && a.id !== me.id;
 
   return (
     <motion.div variants={stagger(0.07)} initial="hidden" animate="show">
@@ -148,6 +168,8 @@ export default function AccountsPage({ mod }: ModuleProps) {
         crumbs={moduleCrumbs(me.role, mod)}
         title="Accounts & Approvals"
       />
+
+      {me.role === 'super_admin' && <CreditApprovals />}
 
       <motion.div variants={fadeUp} className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="overflow-x-auto pb-1">
@@ -182,7 +204,7 @@ export default function AccountsPage({ mod }: ModuleProps) {
       <Panel bodyClassName="p-2 sm:p-3">
         <div className="hidden grid-cols-[minmax(0,1fr)_130px_190px_170px] gap-4 px-4 pb-2 pt-2 text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-ink-soft md:grid">
           <span>Person</span>
-          <span>{tab === 'pending' || tab === 'rejected' ? 'Asked for' : 'Role'}</span>
+          <span>{tab === 'pending' || tab === 'rejected' ? 'Mobile' : 'Role'}</span>
           <span>{tab === 'pending' ? 'Requested' : 'Status'}</span>
           <span className="text-right">Actions</span>
         </div>
@@ -214,10 +236,14 @@ export default function AccountsPage({ mod }: ModuleProps) {
                     </p>
                   </div>
                   <span className="justify-self-end md:justify-self-start">
-                    <RolePill role={tab === 'pending' || tab === 'rejected' ? a.requestedRole : a.role} />
+                    {tab === 'pending' || tab === 'rejected' ? (
+                      <span className="text-[13px] font-semibold tabular text-ink-soft">{a.mobile}</span>
+                    ) : (
+                      <RolePill role={a.role} />
+                    )}
                   </span>
                   <span className="text-[13px] font-semibold text-ink-soft">
-                    {tab === 'pending' ? when(a.requestedAt) : <StatusPill tone={STATUS[a.status].tone}>{STATUS[a.status].pill}</StatusPill>}
+                    {tab === 'pending' ? when(a.requestedAt) : <StatusPill tone={STATUS[viewOf(a)].tone}>{STATUS[viewOf(a)].pill}</StatusPill>}
                   </span>
                   <div className="flex justify-end gap-2">
                     {a.status === 'pending' ? (
@@ -248,7 +274,7 @@ export default function AccountsPage({ mod }: ModuleProps) {
         {open && (
           <>
             <div className="mb-5 flex flex-wrap items-center gap-2">
-              <StatusPill tone={STATUS[open.status].tone}>{STATUS[open.status].pill}</StatusPill>
+              <StatusPill tone={STATUS[viewOf(open)].tone}>{STATUS[viewOf(open)].pill}</StatusPill>
               {open.status === 'approved' && <RolePill role={open.role} />}
             </div>
 
@@ -257,7 +283,6 @@ export default function AccountsPage({ mod }: ModuleProps) {
                 { label: 'Full name', value: open.name },
                 { label: 'Email address', value: open.email },
                 { label: 'Mobile number', value: open.mobile },
-                { label: 'Asked for', value: ROLE_META[open.requestedRole].label },
                 {
                   label: 'Employee ID',
                   value: open.employeeId || (
@@ -267,7 +292,7 @@ export default function AccountsPage({ mod }: ModuleProps) {
                 { label: 'Requested on', value: when(open.requestedAt) },
                 ...(open.reviewedAt
                   ? [
-                      { label: 'Last decision', value: `${STATUS[open.status].pill} · ${when(open.reviewedAt)}` },
+                      { label: 'Last decision', value: `${DECISION[open.status]} · ${when(open.reviewedAt)}` },
                       { label: 'Decided by', value: reviewerName(open.reviewedBy) },
                     ]
                   : []),
@@ -304,9 +329,22 @@ export default function AccountsPage({ mod }: ModuleProps) {
               </div>
             )}
 
-            {open.status === 'approved' && !canDisable(open) && (
+            {canManage(open) && (
+              <div className="mt-6 rounded-2xl border border-gold/35 bg-ivory/70 p-5">
+                <Field id="account-role" label="Account type">
+                  <SelectInput
+                    id="account-role"
+                    value={grantRole}
+                    options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label }))}
+                    onChange={(e) => setGrantRole(e.target.value as RequestableRole)}
+                  />
+                </Field>
+              </div>
+            )}
+
+            {open.status === 'approved' && !canManage(open) && (
               <p className="mt-5 text-[13px] font-medium text-ink-soft">
-                {open.id === me.id ? 'This is your own account.' : 'Super Admin accounts can’t be disabled here.'}
+                {open.id === me.id ? 'This is your own account.' : 'Super Admin accounts can’t be changed here.'}
               </p>
             )}
           </>
@@ -406,10 +444,21 @@ export default function AccountsPage({ mod }: ModuleProps) {
             <AamwalaButton variant="ghost" onClick={closeSheet}>
               Close
             </AamwalaButton>
-            {canDisable(open) && (
-              <AamwalaButton variant="danger" icon={<Ban className="size-4" />} disabled={anyBusy} onClick={() => setConfirm('disable')}>
-                Disable access
-              </AamwalaButton>
+            {canManage(open) && (
+              <>
+                <AamwalaButton variant="danger" icon={<Ban className="size-4" />} disabled={anyBusy} onClick={() => setConfirm('disable')}>
+                  Disable access
+                </AamwalaButton>
+                <AamwalaButton
+                  variant="primary"
+                  icon={<ArrowLeftRight className="size-4" />}
+                  loading={busy === 'role'}
+                  disabled={anyBusy || grantRole === open.role}
+                  onClick={() => switchRole(open)}
+                >
+                  {grantRole === open.role ? 'Switch account' : `Switch to ${ROLE_META[grantRole].label}`}
+                </AamwalaButton>
+              </>
             )}
           </>
         );

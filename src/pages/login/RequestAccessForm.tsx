@@ -1,19 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Check, Eye, EyeOff, Hourglass, KeyRound, Mail, Phone, Send, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, Hourglass, KeyRound, Mail, Phone, Send, User as UserIcon, UserPlus } from 'lucide-react';
 import {
   AuthError,
   authService,
   isStrongPassword,
   PASSWORD_RULES,
-  REQUESTABLE_ROLES,
-  type RequestableRole,
 } from '../../auth/authService';
-import { ROLE_META } from '../../auth/roles';
-import { ROLE_ICON } from '../../components/brand/icons';
 import { AamwalaButton } from '../../components/ui/AamwalaButton';
 import { FloatingInput } from '../../components/ui/FloatingInput';
-import { Field, FieldError, SelectInput } from '../../components/ui/form';
+import { FieldError } from '../../components/ui/form';
 import { ease } from '../../lib/motion';
 import { cn } from '../../lib/cn';
 import { isEmail, isMobile, required, type Errors } from '../../lib/validate';
@@ -45,14 +41,11 @@ function validate(d: Draft): Errors<Draft> {
  * that a Super Admin must approve before it can sign in.
  */
 export function RequestAccessForm({
-  initialRole,
   onBack,
 }: {
-  initialRole: RequestableRole;
-  /** Back to sign in; after a successful request, pre-fills the email and role. */
-  onBack: (prefill?: { email: string; role: RequestableRole }) => void;
+  /** Back to sign in; after a successful request, pre-fills the email. */
+  onBack: (prefill?: { email: string }) => void;
 }) {
-  const [role, setRole] = useState<RequestableRole>(initialRole);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -79,7 +72,7 @@ export function RequestAccessForm({
     }
     setLoading(true);
     try {
-      await authService.register({ ...draft, role });
+      await authService.register(draft);
       setSentTo(draft.email.trim().toLowerCase());
     } catch (err) {
       if (err instanceof AuthError && err.code === 'email_taken') {
@@ -95,7 +88,6 @@ export function RequestAccessForm({
 
   // ── Sent ──────────────────────────────────────────────────────────────
   if (sentTo) {
-    const meta = ROLE_META[role];
     return (
       <motion.div
         initial={{ opacity: 0, y: 12 }}
@@ -109,7 +101,7 @@ export function RequestAccessForm({
         </span>
         <h2 className="mt-4 font-display text-[24px] font-semibold text-ink">Request sent</h2>
         <p className="mx-auto mt-2 max-w-[340px] text-[14px] font-medium leading-relaxed text-ink-soft">
-          Your <strong className="text-ink">{meta.label}</strong> account for{' '}
+          Your account for{' '}
           <strong className="break-all text-ink">{sentTo}</strong> is waiting for the Super Admin’s approval.
         </p>
         <div className="mt-6">
@@ -118,7 +110,7 @@ export function RequestAccessForm({
             size="lg"
             fullWidth
             icon={<ArrowLeft className="size-[18px]" />}
-            onClick={() => onBack({ email: sentTo, role })}
+            onClick={() => onBack({ email: sentTo })}
           >
             Back to sign in
           </AamwalaButton>
@@ -128,35 +120,19 @@ export function RequestAccessForm({
   }
 
   // ── Form ──────────────────────────────────────────────────────────────
-  const RoleIcon = ROLE_ICON[role];
-  const meta = ROLE_META[role];
   const pwRulesId = 'ra-password-rules';
 
   return (
     <div>
       <div className="flex items-center gap-3">
-        <span
-          className="grid size-11 shrink-0 place-items-center rounded-2xl border"
-          style={{ borderColor: `${meta.accent}80`, background: meta.tint, color: meta.accentText }}
-        >
-          <RoleIcon size={21} />
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-gold/50 bg-gold/15 text-gold-deep">
+          <UserPlus size={21} />
         </span>
         <div>
           <h2 id="signin-heading" className="font-display text-[24px] font-semibold leading-tight text-ink">
             Request access
           </h2>
         </div>
-      </div>
-
-      <div className="mt-5">
-        <Field id="ra-role" label="Account type">
-          <SelectInput
-            id="ra-role"
-            value={role}
-            options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label }))}
-            onChange={(e) => setRole(e.target.value as RequestableRole)}
-          />
-        </Field>
       </div>
 
       <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-5 space-y-3.5">
