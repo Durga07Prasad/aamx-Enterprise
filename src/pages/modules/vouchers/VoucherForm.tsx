@@ -9,7 +9,7 @@ import { Field, ReadonlyValue, SelectInput, TextInput } from '../../../component
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { useToast } from '../../../components/ui/Toast';
 import { formatDate, formatINR, parseAmount, todayISODate } from '../../../lib/format';
-import { focusFirstError, required, type Errors } from '../../../lib/validate';
+import { focusFirstError, isRecordNumber, required, type Errors } from '../../../lib/validate';
 import { FormActionBar, FormSection } from '../shared';
 
 interface Draft {
@@ -25,9 +25,6 @@ interface Draft {
 
 const blank = (): Draft => ({ number: '', date: todayISODate(), type: '', paidTo: '', refId: '', particulars: '', amount: '', mode: '' });
 const ORDER: Array<keyof Draft> = ['number', 'date', 'type', 'refId', 'paidTo', 'particulars', 'amount', 'mode'];
-
-/** Voucher numbers are typed by hand, e.g. from the voucher book: letters, digits, - / . */
-const VOUCHER_NO = /^[A-Za-z0-9][A-Za-z0-9\-/.]{0,29}$/;
 
 const needsParticulars = (t: Draft['type']) => t === 'Staff internal expenses' || t === 'Other business expenses';
 
@@ -79,7 +76,7 @@ export function VoucherForm({
     if (!initial) {
       const no = draft.number.trim();
       if (!no) e.number = 'Enter the voucher number.';
-      else if (!VOUCHER_NO.test(no)) e.number = 'Use letters, numbers, - / or . only (up to 30 characters).';
+      else if (!isRecordNumber(no)) e.number = 'Use letters, numbers, - / or . only (up to 30 characters).';
       else if (vouchersRepo.hasId(no)) e.number = `Voucher ${no} already exists. Enter a different number.`;
     }
     if (!draft.date) e.date = 'Choose the transaction date.';
@@ -146,7 +143,7 @@ export function VoucherForm({
     switch (draft.type) {
       case 'Payment to factories':
         return (
-          <Field id={id('refId')} label="Paid to (factory)" error={errors.refId} hint="Factories come from the agent list.">
+          <Field id={id('refId')} label="Paid to (factory)" error={errors.refId}>
             <SelectInput
               id={id('refId')}
               value={draft.refId}
@@ -159,7 +156,7 @@ export function VoucherForm({
         );
       case 'Transportation charges':
         return (
-          <Field id={id('refId')} label="Paid to (purchase)" error={errors.refId} hint="The purchase this transport was for.">
+          <Field id={id('refId')} label="Paid to (purchase)" error={errors.refId}>
             <SelectInput
               id={id('refId')}
               value={draft.refId}
@@ -174,7 +171,7 @@ export function VoucherForm({
         );
       case '':
         return (
-          <Field id={id('paidTo')} label="Paid to" hint="Choose a voucher type first.">
+          <Field id={id('paidTo')} label="Paid to">
             <ReadonlyValue id={id('paidTo')} value={<span className="text-ink-soft/70">—</span>} />
           </Field>
         );
@@ -221,13 +218,13 @@ export function VoucherForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <FormSection title="Voucher" icon={ReceiptText} description="Number, date and type" plain={plain}>
+      <FormSection title="Voucher" icon={ReceiptText} plain={plain}>
         {initial ? (
-          <Field id={id('number')} label="Voucher number" hint="The number can’t be changed after saving.">
+          <Field id={id('number')} label="Voucher number">
             <ReadonlyValue id={id('number')} value={initial.id} emphasis />
           </Field>
         ) : (
-          <Field id={id('number')} label="Voucher number" error={errors.number} hint="Enter the number yourself. Each voucher number can be used once.">
+          <Field id={id('number')} label="Voucher number" error={errors.number}>
             <TextInput
               id={id('number')}
               value={draft.number}
@@ -256,7 +253,7 @@ export function VoucherForm({
         </Field>
       </FormSection>
 
-      <FormSection title="Payment" icon={HandCoins} description="Who was paid, how much and how" plain={plain}>
+      <FormSection title="Payment" icon={HandCoins} plain={plain}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={draft.type || 'none'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }}>
             {paidToField()}
@@ -289,7 +286,7 @@ export function VoucherForm({
                 Amount <strong className="font-display text-[18px] text-ink">{formatINR(parseAmount(draft.amount))}</strong>
               </span>
             ) : (
-              'Every voucher is saved with your employee ID.'
+              null
             )
           }
         >

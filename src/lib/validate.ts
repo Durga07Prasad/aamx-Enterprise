@@ -19,3 +19,6 @@ export function focusFirstError<T>(prefix: string, errors: Errors<T>, order: Arr
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
+
+/** A record number typed by hand, e.g. from a voucher book: letters, digits, - / . */
+export const isRecordNumber = (v: string) => /^[A-Za-z0-9][A-Za-z0-9\-/.]{0,29}$/.test(v);

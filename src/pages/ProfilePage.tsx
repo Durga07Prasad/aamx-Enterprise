@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, BadgeCheck, Lock, Pencil, Save, X } from 'lucide-react';
+import { BadgeCheck, Lock, Pencil, Save, X } from 'lucide-react';
 import { useAuth, useUser } from '../auth/AuthContext';
 import { AuthError } from '../auth/authService';
-import { ROLE_HOME, ROLE_META } from '../auth/roles';
+import { ROLE_META } from '../auth/roles';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
 import { Field, TextInput } from '../components/ui/form';
 import { PageHeader } from '../components/ui/layout';
@@ -55,12 +55,7 @@ export default function ProfilePage() {
 
   return (
     <motion.div variants={stagger(0.08)} initial="hidden" animate="show">
-      <motion.div variants={fadeUp} className="mb-5">
-        <AamwalaButton to={ROLE_HOME[user.role]} variant="ghost" size="sm" icon={<ArrowLeft className="size-4" />}>
-          Back to dashboard
-        </AamwalaButton>
-      </motion.div>
-      <PageHeader title="My Profile" description="View and manage your personal account information." />
+      <PageHeader title="My Profile" />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr]">
         <motion.section variants={fadeUp} className="glass flex flex-col items-center self-start rounded-[28px] p-8 text-center">
@@ -92,8 +87,8 @@ export default function ProfilePage() {
             <Field id="profile-name" label="Full name" error={errors.name}>
               <TextInput id="profile-name" value={name} readOnly={!editing} invalid={!!errors.name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
             </Field>
-            <Field id="profile-email" label="Email address" hint="Your registered email address can’t be changed.">
-              <TextInput id="profile-email" value={user.email} readOnly hasHint suffix={<Lock className="size-4" aria-label="Locked" />} />
+            <Field id="profile-email" label="Email address">
+              <TextInput id="profile-email" value={user.email} readOnly suffix={<Lock className="size-4" aria-label="Locked" />} />
             </Field>
             <Field id="profile-mobile" label="Mobile number" error={errors.mobile}>
               <TextInput id="profile-mobile" type="tel" value={mobile} readOnly={!editing} invalid={!!errors.mobile} onChange={(e) => setMobile(e.target.value)} autoComplete="tel" />

@@ -11,13 +11,11 @@ import type { Crumb } from '../../components/ui/layout';
 export function FormSection({
   title,
   icon,
-  description,
   plain,
   children,
 }: {
   title: string;
   icon?: LucideIcon;
-  description?: string;
   plain?: boolean;
   children: ReactNode;
 }) {
@@ -33,7 +31,7 @@ export function FormSection({
     );
   }
   return (
-    <Panel title={title} icon={icon} description={description} className="mb-6">
+    <Panel title={title} icon={icon} className="mb-6">
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">{children}</div>
     </Panel>
   );

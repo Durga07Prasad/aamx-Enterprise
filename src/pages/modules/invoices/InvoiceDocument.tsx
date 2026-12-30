@@ -1,5 +1,4 @@
 import type { Invoice } from '../../../data/types';
-import { MangoMark } from '../../../components/brand/MangoMark';
 import { BUSINESS } from '../../../lib/business';
 import { amountInWords, formatDate, formatINR, formatNumber } from '../../../lib/format';
 import { taxBreakup } from '../../../lib/invoice';
@@ -33,7 +32,6 @@ export function InvoiceDocument({ invoice, preparedBy }: { invoice: Invoice; pre
     >
       <header className="flex items-center justify-between gap-6 px-8 py-6" style={{ background: 'linear-gradient(135deg,#1F4D2B,#143820)' }}>
         <div className="flex items-center gap-3 text-[#FFF8EC]">
-          <MangoMark className="size-12" tone="cream" />
           <div>
             <div className="font-display text-[28px] font-semibold leading-none">
               Aam<span className="italic" style={{ color: '#EAD7A6' }}>X</span>

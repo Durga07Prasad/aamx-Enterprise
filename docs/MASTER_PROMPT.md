@@ -7,6 +7,12 @@
 
 ---
 
+> **Owner’s changes (30 December 2026). These override anything below.** No
+> taglines, page descriptions or field hints. No search button or ⌘K palette.
+> Dashboards have no greeting banner or 3D mango and start with “New entries”.
+> The date sits in the centre of the top bar, every other page has a Back
+> button, and no mango mark sits beside the AamX Enterprises name.
+
 ## 1. Role
 
 You are a senior product designer and front-end engineer. You ship

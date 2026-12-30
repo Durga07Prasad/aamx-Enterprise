@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookUser, Info, Search, UserPlus } from 'lucide-react';
+import { BookUser, Search, UserPlus } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
 import { useCollection } from '../../../data/db';
 import { customersRepo, invoicesRepo } from '../../../data/repos';
@@ -69,7 +69,6 @@ export default function CustomerLedgerPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="Customer Ledger"
-        description="Running balance for every customer in the customer database. Open a customer to see their statement."
         aside={
           <AamwalaButton to={modulePath('new-customer')} variant="primary" icon={<UserPlus className="size-[18px]" />}>
             New customer
@@ -82,15 +81,6 @@ export default function CustomerLedgerPage({ mod }: ModuleProps) {
         <Stat label="Total outstanding" value={formatINR(totals.outstanding)} tone={totals.outstanding > 0 ? 'ember' : undefined} />
         <Stat label="Credit extended (active)" value={formatINR(totals.limit)} tone="leaf" />
       </motion.div>
-
-      <motion.p
-        variants={fadeUp}
-        className="mb-5 flex items-start gap-2.5 rounded-2xl border border-gold/35 bg-ivory/80 px-4 py-3 text-[13px] font-semibold text-ink-soft"
-      >
-        <Info aria-hidden="true" className="mt-px size-4 shrink-0 text-gold-deep" />
-        Every invoice made in New Invoice is added to the customer’s balance. Payments received will be taken off it
-        once the Receipt Entry module is live.
-      </motion.p>
 
       <motion.div variants={fadeUp} className="mb-5 relative w-full sm:max-w-sm">
         <Search aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-gold-deep" />
@@ -119,7 +109,6 @@ export default function CustomerLedgerPage({ mod }: ModuleProps) {
         {rows.length === 0 ? (
           <EmptyState
             title={q ? 'No matching customers' : 'No customers yet'}
-            body={q ? `Nothing matches “${query}”.` : 'Customers you add in New Customer appear here with their balance.'}
             action={
               !q && (
                 <AamwalaButton to={modulePath('new-customer')} variant="primary" icon={<UserPlus className="size-4" />}>

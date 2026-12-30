@@ -3,7 +3,7 @@
 The private workspace for AamX Enterprises: purchases, vouchers, customers,
 agents and ledgers, behind a time-of-day mango orchard sign-in.
 
-React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · GSAP (lazy) · three.js (lazy) · React Router 7 · Supabase (Postgres, Auth, Storage, Realtime)
+React 19 · Vite 7 · TypeScript · Tailwind CSS 4 · Motion (Framer Motion) · GSAP (lazy) · React Router 7 · Supabase (Postgres, Auth, Storage, Realtime)
 
 The look, motion and performance rules live in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md) —
 read it (or paste it into an AI session) before changing the design.
@@ -55,9 +55,9 @@ they can sign in. Super Admin accounts can't be requested.
    mobile, account type (Admin / User) and a password (8+ characters with an
    uppercase letter, a lowercase letter and a number). The account is saved as
    **pending**.
-2. **Review** — the Super Admin sees a badge in the sidebar and an alert on
-   the dashboard, then opens **Accounts & Approvals** (`/modules/accounts`).
-   Each request can be **approved** (the Super Admin picks the final role and
+2. **Review** — the Super Admin sees a badge in the sidebar and on the
+   dashboard tile, then opens **Accounts & Approvals** (`/modules/accounts`).
+   Each request can be **approved** (the Super Admin picks Admin or User and
    an employee ID `Amx-E-00N` is issued) or **rejected** with an optional
    reason.
 3. **Sign in** — only approved accounts can sign in. A correct password on a
@@ -105,15 +105,14 @@ the 2-second colour fade). All scene colours live in `src/lib/scenes.ts`.
 | Accounts & Approvals, Backup & Data, Settings | ✓ |   |   |
 
 Opening another role's dashboard redirects to your own; signed-out visitors go
-to `/login`. Voucher **edit** and **delete** rights for non-owners are set by
-the Super Admin in *Voucher Management → Voucher settings*.
+to `/login`. Every dashboard starts with New entries.
 
 > **Security:** the checks in the browser only decide what the UI shows. The
 > rules that matter are enforced by the database (row level security, below):
-> only approved accounts can read anything, Team members can add entries but
-> not edit or delete them, only Admins and the Super Admin can edit or delete
-> customers, only the Super Admin can approve accounts or change voucher
-> access, and invoices can't be edited or deleted by anyone.
+> only approved accounts can read anything, Admins and Team members can add
+> entries but not edit or delete them, only the Super Admin can edit or delete
+> records and approve accounts, and invoices can't be edited or deleted by
+> anyone.
 
 ## What is built
 
@@ -121,14 +120,15 @@ the Super Admin in *Voucher Management → Voucher settings*.
 | ------ | ------ |
 | New Customer (`Amx-C-001`…) | Built: credit limit, guarantor (company / staff / other customer), GST check |
 | New Agent (`Amx-A-001`…) | Built: factory, GST, bank details |
-| New Purchase Entry (`Amx-P-001`…) | Built: factory from agents, batch code, product sheet (qty × rate), Paid / Partial / Credit with balance payable, bill photo upload |
+| New Purchase Entry | Built: purchase number typed by hand (unique, case-insensitive), factory from agents, batch code, product sheet (qty × rate), Paid / Partial / Credit with balance payable, bill photo upload |
 | New Invoice (`Amx-INV-001`…) | Built: active customer from the database, product sheet (qty × rate), GST 0/5/12/18/28 % as CGST + SGST (same state, or no GSTIN) or IGST (other state), round-off to the rupee, credit-limit warning, print / save as PDF. Each invoice posts to the Customer Ledger as a debit. Seller GSTIN and state are in `src/lib/business.ts` |
 | New Voucher Entry | Built: voucher number typed by hand (unique, case-insensitive); "Paid to" changes with voucher type (factory list, purchase list, free text, particulars) |
-| Voucher Management | Built: totals per type, search by number, view sheet, print / save as PDF, edit, delete, access settings |
-| Customer Database | Built: active first then inactive, view, edit (incl. status), delete |
+| Purchase Management | Built: search by number, factory or batch, view with bill photo; edit and delete (Super Admin) |
+| Voucher Management | Built: totals per type, search by number, view sheet, print / save as PDF; edit and delete (Super Admin) |
+| Customer Database | Built: active first then inactive, view; edit (incl. status) and delete (Super Admin) |
 | Customer Ledger | Built: every customer from the database with credit limit, outstanding, available credit and a statement. Invoices post into it as debits; receipts will post as credits once that module exists (`src/lib/ledger.ts`) |
 | Accounts & Approvals | Built: approve / reject access requests, choose the role, disable / restore accounts, audit of who decided |
-| All other modules | "Coming soon" page listing what each will do |
+| All other modules | "Coming soon" page |
 
 New Products is still pending, so the database starts with a few products
 (`Amx-PR-001`…`007`, seeded by the migration).
@@ -140,12 +140,11 @@ src/
   auth/        roles, Supabase auth service (sign-in, requests, approvals), context, route guards
   components/
     brand/     AamX Enterprises wordmark, mango mark, role icons (all hand-drawn SVG)
-    motion/    Magnetic, TiltCard, SplitReveal (GSAP), ScrollProgress, MaskReveal, GoldWave
-    three/     lazy-loaded 3D mango for the dashboard hero, with its device gate
+    motion/    Magnetic, TiltCard, SplitReveal (GSAP), ScrollProgress, MaskReveal
     scene/     orchard: sky, trees, swinging mangoes, drifting leaves, fireflies
     effects/   mango-split + juice-wipe transition after sign-in
-    layout/    app shell: sidebar, top bar, ⌘K command palette, ambient backdrop, page transitions
-    dashboard/ stat cards, module grid, greeting banner
+    layout/    app shell: sidebar, top bar, back button, ambient backdrop, page transitions
+    dashboard/ module grid
     ui/        AamwalaButton, form fields, sheet, dialogs, toasts, print
   data/        record types, repositories (one Supabase table each), workspace loader + live sync, bill photos
   lib/         supabase.ts (client), motion.ts (tokens), gsap.ts (lazy loader), scenes.ts, modules.ts, formatting, validation
@@ -173,11 +172,11 @@ The data lives in the Supabase project **aamx-enterprise** (region Mumbai,
   run as database functions that check the caller is the Super Admin and that
   the account is still in the expected state.
 - **Records:** one table per record type (`customers`, `agents`, `products`,
-  `purchases`, `vouchers`, `invoices`, plus `settings`). The database issues
-  every number (`Amx-C-001`, `Amx-INV-001`, `Amx-E-001`…) inside the save, so
+  `purchases`, `vouchers`, `invoices`). The database issues
+  customer, agent, invoice and employee numbers (`Amx-C-001`, `Amx-INV-001`, `Amx-E-001`…) inside the save, so
   numbers never repeat and invoices have no gaps. It also sets `createdAt` and
   `createdBy` from the signed-in account; the browser can't forge them.
-  Voucher numbers are typed by hand and unique regardless of case. A customer
+  Purchase and voucher numbers are typed by hand and unique regardless of case. A customer
   with invoices, or an agent with purchases, can't be deleted.
 - **Bill photos** go to the private `bills` Storage bucket (signed-in staff
   only); a purchase keeps the photo's path.
@@ -201,12 +200,10 @@ environment variables on the host. Then add the live address to
 
 ## Inside the workspace
 
-- **⌘K / Ctrl+K** opens the command palette on any signed-in page: type to
-  filter modules, ↑ ↓ to move, Enter to open, Esc to close.
-- Dashboard headlines rise line by line (GSAP SplitText, lazy-loaded); on
-  desktops a 3D mango floats in the hero and follows the pointer (three.js,
-  lazy-loaded, SVG mango everywhere else).
-- Stat cards and module tiles tilt towards the mouse with a soft glare; main
+- The top bar shows the date; every page except the dashboard has a **Back**
+  button.
+- Page headings rise line by line (GSAP SplitText, lazy-loaded).
+- Module tiles tilt towards the mouse with a soft glare; main
   buttons are magnetic; the sidebar's hover and active pills glide between items.
 - A gold hairline at the top tracks scroll; the top bar lifts once you scroll.
 
@@ -217,10 +214,7 @@ environment variables on the host. Then add the live address to
   screen is lazy-loaded.
 - Records are read once after sign-in and then kept current over Realtime, so
   moving between pages makes no further requests.
-- GSAP and three.js are never in the first load. three.js (~145 kB gzip) is
-  only fetched on idle by desktops ≥ 1024px with > 4 CPU cores, WebGL 2 and no
-  reduced-motion or data-saver preference; its render loop stops off-screen
-  and in background tabs.
+- GSAP is never in the first load.
 - Fonts (Fraunces + Inter, variable) are self-hosted and preloaded — no
   third-party font requests — with a metric-matched fallback so text doesn't
   jump when they arrive.
@@ -230,8 +224,8 @@ environment variables on the host. Then add the live address to
 ## Accessibility & motion
 
 - Keyboard: arrow keys move through the role selector; every control has a
-  visible gold focus ring; sheets and the command palette trap focus and close on Esc.
+  visible gold focus ring; sheets trap focus and close on Esc.
 - `prefers-reduced-motion`: no swinging, drifting, parallax, tilt, magnetism,
-  3D or juice wipe; headlines appear without the line reveal. Fireflies stay
+  juice wipe; headlines appear without the line reveal. Fireflies stay
   still and glow softly; transitions become simple fades.
 - Background animation pauses while the tab is hidden.

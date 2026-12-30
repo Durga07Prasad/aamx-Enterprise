@@ -32,9 +32,6 @@ export const SCENE_FADE_SECONDS = 2;
 export interface SceneTheme {
   label: string;
   /** Small chip on the login page, e.g. "Dawn in the orchard". */
-  caption: string;
-  headline: string;
-  subline: string;
   /** Sky gradient: top → middle → horizon. */
   sky: [string, string, string];
   orb: {
@@ -60,13 +57,6 @@ export interface SceneTheme {
   mango: { light: string; mid: string; dark: string; blush: string; shine: string };
   /** CSS drop-shadow() arguments for the hanging mangoes. Longer in the evening. */
   mangoShadow: string;
-  /** Text drawn directly on the sky (wordmark, headline). */
-  heroText: string;
-  heroMuted: string;
-  /** Soft halo behind hero text so it stays legible over the moving sky. */
-  heroShadow: string;
-  chipBg: string;
-  chipBorder: string;
   /** Login card surface — kept light so text contrast holds in every scene. */
   cardBg: string;
   cardBorder: string;
@@ -81,9 +71,6 @@ export interface SceneTheme {
 export const SCENES: Record<SceneName, SceneTheme> = {
   dawn: {
     label: 'Dawn',
-    caption: 'Dawn in the orchard',
-    headline: 'The orchard wakes in saffron light.',
-    subline: 'First pick of the morning — purchases, vouchers and ledgers, ready when you are.',
     sky: ['#FFF3DC', '#FFD48A', '#FFA94D'],
     orb: {
       kind: 'sun',
@@ -105,11 +92,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
     leafVein: '#86B06E',
     mango: { light: '#FFE07A', mid: '#F4A300', dark: '#E06A14', blush: '#E8481C', shine: 'rgba(255,255,240,0.7)' },
     mangoShadow: '6px 10px 10px rgba(110, 50, 0, 0.28)',
-    heroText: '#2A1A0A',
-    heroMuted: '#5C3A14',
-    heroShadow: '0 1px 18px rgba(255, 244, 220, 0.65)',
-    chipBg: 'rgba(255, 248, 236, 0.62)',
-    chipBorder: 'rgba(201, 162, 75, 0.55)',
     cardBg: 'rgba(255, 250, 240, 0.8)',
     cardBorder: 'rgba(201, 162, 75, 0.5)',
     cardGlow: 'radial-gradient(120% 85% at 0% 100%, rgba(255, 186, 120, 0.32), transparent 62%)',
@@ -120,9 +102,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
   },
   day: {
     label: 'Day',
-    caption: 'High sun over the orchard',
-    headline: 'Full sun, full crates, full ledger.',
-    subline: 'The harvest is in. Every entry, every rupee — clear as noon.',
     sky: ['#FFFCF3', '#FFF0C6', '#FBD98A'],
     orb: {
       kind: 'sun',
@@ -144,11 +123,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
     leafVein: '#A3D184',
     mango: { light: '#FFE680', mid: '#FFB21A', dark: '#F07A10', blush: '#E5501E', shine: 'rgba(255,255,255,0.78)' },
     mangoShadow: '3px 6px 6px rgba(70, 45, 0, 0.22)',
-    heroText: '#2A1A0A',
-    heroMuted: '#5C4632',
-    heroShadow: '0 1px 18px rgba(255, 252, 240, 0.7)',
-    chipBg: 'rgba(255, 252, 245, 0.7)',
-    chipBorder: 'rgba(201, 162, 75, 0.5)',
     cardBg: 'rgba(255, 252, 245, 0.78)',
     cardBorder: 'rgba(201, 162, 75, 0.45)',
     cardGlow: 'radial-gradient(120% 80% at 100% 0%, rgba(255, 234, 160, 0.34), transparent 60%)',
@@ -158,9 +132,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
   },
   evening: {
     label: 'Evening',
-    caption: 'Golden hour in the orchard',
-    headline: 'Golden hour. Time to count the day.',
-    subline: 'Settle balances, close vouchers and see what the orchard earned.',
     sky: ['#FADCA6', '#F4A75A', '#D9683A'],
     orb: {
       kind: 'sun',
@@ -182,11 +153,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
     leafVein: '#C2A75E',
     mango: { light: '#FFD27A', mid: '#F39A2A', dark: '#C9561C', blush: '#C8401C', shine: 'rgba(255,232,185,0.65)' },
     mangoShadow: '18px 16px 14px rgba(80, 28, 0, 0.34)',
-    heroText: '#2A1A0A',
-    heroMuted: '#3A1C06',
-    heroShadow: '0 1px 20px rgba(255, 226, 170, 0.6)',
-    chipBg: 'rgba(255, 240, 215, 0.6)',
-    chipBorder: 'rgba(201, 162, 75, 0.6)',
     cardBg: 'rgba(255, 248, 236, 0.84)',
     cardBorder: 'rgba(201, 162, 75, 0.55)',
     cardGlow: 'radial-gradient(130% 90% at 0% 100%, rgba(255, 168, 76, 0.36), transparent 62%)',
@@ -197,9 +163,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
   },
   night: {
     label: 'Night',
-    caption: 'Moonlight over the orchard',
-    headline: 'The orchard rests. Your books never do.',
-    subline: 'Fireflies on watch. Sign in to close out the day.',
     sky: ['#0B1626', '#10243A', '#14342A'],
     orb: {
       kind: 'moon',
@@ -221,11 +184,6 @@ export const SCENES: Record<SceneName, SceneTheme> = {
     leafVein: '#4E7E66',
     mango: { light: '#E8D58F', mid: '#B8953E', dark: '#6E5A2C', blush: '#7C4A30', shine: 'rgba(205,222,255,0.6)' },
     mangoShadow: '-5px 9px 12px rgba(0, 0, 0, 0.45)',
-    heroText: '#FFF8EC',
-    heroMuted: '#D9CDB4',
-    heroShadow: '0 2px 18px rgba(0, 0, 0, 0.55)',
-    chipBg: 'rgba(14, 34, 30, 0.55)',
-    chipBorder: 'rgba(201, 162, 75, 0.5)',
     // Brighter, more opaque card at night: reads as a warm lantern and keeps ink text ≥ 12:1.
     cardBg: 'rgba(250, 248, 242, 0.93)',
     cardBorder: 'rgba(201, 162, 75, 0.65)',

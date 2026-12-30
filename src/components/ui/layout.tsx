@@ -18,13 +18,11 @@ const TITLE_CLASS = 'font-display text-[32px] font-semibold leading-[1.08] track
 export function PageHeader({
   crumbs,
   title,
-  description,
   aside,
   eyebrow,
 }: {
   crumbs?: Crumb[];
   title: ReactNode;
-  description?: ReactNode;
   aside?: ReactNode;
   eyebrow?: ReactNode;
 }) {
@@ -57,7 +55,6 @@ export function PageHeader({
         ) : (
           <h1 className={TITLE_CLASS}>{title}</h1>
         )}
-        {description && <p className="mt-2.5 max-w-2xl text-[15px] font-medium leading-relaxed text-ink-soft">{description}</p>}
       </div>
       {aside && <div className="shrink-0">{aside}</div>}
     </header>
@@ -68,7 +65,6 @@ export function PageHeader({
 export function Panel({
   title,
   icon: Icon,
-  description,
   actions,
   className,
   bodyClassName,
@@ -76,7 +72,6 @@ export function Panel({
 }: {
   title?: ReactNode;
   icon?: LucideIcon;
-  description?: ReactNode;
   actions?: ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -97,10 +92,7 @@ export function Panel({
                 <Icon className="size-[18px]" />
               </span>
             )}
-            <div>
-              <h2 className="font-display text-[19px] font-semibold text-ink">{title}</h2>
-              {description && <p className="text-[13px] font-medium text-ink-soft">{description}</p>}
-            </div>
+            <h2 className="font-display text-[19px] font-semibold text-ink">{title}</h2>
           </div>
           {actions}
         </div>
@@ -141,7 +133,7 @@ export function StatusPill({ tone, children }: { tone: 'green' | 'grey' | 'amber
   );
 }
 
-export function EmptyState({ title, body, action }: { title: string; body: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, body, action }: { title: string; body?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-12 text-center">
       <svg viewBox="0 0 120 90" className="mb-4 h-20 w-28" aria-hidden="true">
@@ -152,7 +144,7 @@ export function EmptyState({ title, body, action }: { title: string; body: React
         <ellipse cx="50" cy="42" rx="4" ry="9" transform="rotate(-24 50 42)" fill="#fff" opacity=".45" />
       </svg>
       <h3 className="font-display text-[20px] font-semibold text-ink">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-[14px] font-medium text-ink-soft">{body}</p>
+      {body && <p className="mt-1.5 max-w-sm text-[14px] font-medium text-ink-soft">{body}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );

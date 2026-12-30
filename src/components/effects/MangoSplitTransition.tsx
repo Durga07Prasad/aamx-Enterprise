@@ -258,7 +258,6 @@ function SplitOverlay({ name, onCovered, onReveal, onDone }: PlayOptions & { onR
               <p className="font-display text-[34px] font-semibold leading-tight text-ink sm:text-[44px]">
                 Welcome{name ? `, ${name}` : ''}
               </p>
-              <p className="mt-2 text-[14px] font-bold uppercase tracking-[0.28em] text-ink/75">Opening your orchard</p>
             </div>
           </motion.div>
         )}

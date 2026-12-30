@@ -135,7 +135,6 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="New Invoice"
-        description="Bill a customer: choose the customer, add each product and the GST rate. The invoice is numbered for you, added to the customer ledger and ready to print."
         aside={
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={nextId} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}>
@@ -146,8 +145,8 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
       />
 
       <form onSubmit={onSubmit} noValidate>
-        <FormSection title="Customer" icon={UserRound} description="Who is being billed, and when">
-          <Field id={`${PREFIX}-customerId`} label="Bill to" error={errors.customerId} hint={active.length ? 'Active customers from the customer database.' : undefined}>
+        <FormSection title="Customer" icon={UserRound}>
+          <Field id={`${PREFIX}-customerId`} label="Bill to" error={errors.customerId}>
             {active.length ? (
               <SelectInput
                 id={`${PREFIX}-customerId`}
@@ -170,7 +169,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
           <Field id={`${PREFIX}-date`} label="Invoice date" error={errors.date}>
             <TextInput id={`${PREFIX}-date`} type="date" value={draft.date} max={todayISODate()} invalid={!!errors.date} onChange={(e) => set('date', e.target.value)} />
           </Field>
-          <Field id={`${PREFIX}-number`} label="Invoice number" hint="Numbered in order automatically.">
+          <Field id={`${PREFIX}-number`} label="Invoice number">
             <ReadonlyValue id={`${PREFIX}-number`} value={nextId} emphasis />
           </Field>
           <Field id={`${PREFIX}-gstin`} label="Customer GSTIN">
@@ -205,7 +204,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
           </AnimatePresence>
         </FormSection>
 
-        <FormSection title="Products" icon={Package} description="Add each product being billed">
+        <FormSection title="Products" icon={Package}>
           <div className="md:col-span-2 sm:col-span-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-[13.5px] font-semibold text-ink-soft">
@@ -218,7 +217,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
 
             {draft.items.length === 0 ? (
               <div className={cn('rounded-2xl border border-dashed', errors.items ? 'border-flame/60 bg-[#FFF6F0]' : 'border-gold/50 bg-cream/50')}>
-                <EmptyState title="Add the first product" body="Use “Add product” to add a product with its quantity, unit and rate." />
+                <EmptyState title="Add the first product" />
               </div>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-gold/30 bg-white/60">
@@ -275,7 +274,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
           </div>
         </FormSection>
 
-        <FormSection title="Tax & total" icon={Percent} description="GST and the amount payable">
+        <FormSection title="Tax & total" icon={Percent}>
           <Field id={`${PREFIX}-gstRate`} label="GST rate" error={errors.gstRate}>
             <SelectInput
               id={`${PREFIX}-gstRate`}
@@ -286,11 +285,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
               onChange={(e) => set('gstRate', e.target.value)}
             />
           </Field>
-          <Field
-            id={`${PREFIX}-supply`}
-            label="Tax type"
-            hint={customer ? 'Set from the customer’s GSTIN state code.' : 'Choose a customer first.'}
-          >
+          <Field id={`${PREFIX}-supply`} label="Tax type">
             <ReadonlyValue
               id={`${PREFIX}-supply`}
               value={customer ? (supplyType === 'intra' ? 'Within state: CGST + SGST' : 'Inter-state: IGST') : <span className="text-ink-soft/70">—</span>}
@@ -345,7 +340,7 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
             )}
           </AnimatePresence>
 
-          <Field id={`${PREFIX}-notes`} label="Notes" optional error={errors.notes} className="md:col-span-2 sm:col-span-2" hint="Printed on the invoice, e.g. payment terms or delivery details.">
+          <Field id={`${PREFIX}-notes`} label="Notes" optional error={errors.notes} className="md:col-span-2 sm:col-span-2">
             <TextArea id={`${PREFIX}-notes`} value={draft.notes} invalid={!!errors.notes} maxLength={300} onChange={(e) => set('notes', e.target.value)} placeholder="e.g. Payment due within 15 days" />
           </Field>
         </FormSection>
@@ -366,9 +361,9 @@ export default function NewInvoicePage({ mod }: ModuleProps) {
         </FormActionBar>
       </form>
 
-      <Panel title="Recent invoices" icon={FileText} description="The latest invoices, newest first. Print any of them again." className="mt-8">
+      <Panel title="Recent invoices" icon={FileText} className="mt-8">
         {recent.length === 0 ? (
-          <EmptyState title="No invoices yet" body="Invoices you save appear here and in the customer ledger." />
+          <EmptyState title="No invoices yet" />
         ) : (
           <ul className="-mx-2">
             {recent.map((inv) => (

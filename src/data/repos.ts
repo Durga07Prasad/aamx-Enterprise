@@ -1,9 +1,10 @@
-import { createCollection, createSetting } from './db';
-import type { Agent, Customer, Invoice, Product, Purchase, Voucher, VoucherSettings } from './types';
+import { createCollection } from './db';
+import type { Agent, Customer, Invoice, Product, Purchase, Voucher } from './types';
 
 /*
  * Repositories for every record type, one Supabase table each. The
- * database numbers new records (Amx-C-001, …) and never reuses a number.
+ * database numbers new records (Amx-C-001, …) and never reuses a number;
+ * purchase and voucher numbers are typed by hand.
  * The product catalogue starts with a few products (seeded by the
  * migration), because the New Products module is not built yet.
  */
@@ -25,9 +26,9 @@ export const customersRepo = createCollection<Customer>({
   inUse: 'This customer has invoices, so they can’t be deleted. Mark them inactive instead.',
 });
 
+// Purchase numbers are typed by hand (unique, case-insensitive).
 export const purchasesRepo = createCollection<Purchase>({
   table: 'purchases',
-  prefix: 'Amx-P',
 });
 
 // Voucher numbers are typed by hand (unique, case-insensitive).
@@ -40,11 +41,4 @@ export const vouchersRepo = createCollection<Voucher>({
 export const invoicesRepo = createCollection<Invoice>({
   table: 'invoices',
   prefix: 'Amx-INV',
-});
-
-// Only the Super Admin can edit or delete vouchers until they grant
-// others access in Voucher Management → Voucher settings.
-export const voucherSettings = createSetting<VoucherSettings>('voucher-settings', {
-  editAccess: [],
-  deleteAccess: [],
 });

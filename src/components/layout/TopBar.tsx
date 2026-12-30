@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'motion/react';
-import { CalendarDays, LogOut, Menu, Search, User as UserIcon } from 'lucide-react';
+import { CalendarDays, LogOut, Menu, User as UserIcon } from 'lucide-react';
 import { useAuth, useUser } from '../../auth/AuthContext';
 import { ROLE_META } from '../../auth/roles';
-import { formatLongDate, initials } from '../../lib/format';
+import { formatLongDate, formatShortDate, initials } from '../../lib/format';
 import { useNow } from '../../lib/hooks';
 import { cn } from '../../lib/cn';
 import { ease, fadeUp, stagger } from '../../lib/motion';
-import { MangoMark } from '../brand/MangoMark';
 import { ROLE_ICON } from '../brand/icons';
 import { Magnetic } from '../motion/Magnetic';
 
@@ -26,8 +25,6 @@ export function RoleBadge({ compact }: { compact?: boolean }) {
     </span>
   );
 }
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 function UserMenu() {
   const user = useUser();
@@ -122,7 +119,7 @@ function UserMenu() {
   );
 }
 
-export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
+export function TopBar({ onMenu }: { onMenu: () => void }) {
   const user = useUser();
   const now = useNow(60_000);
 
@@ -153,7 +150,7 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
         )}
       />
 
-      <div className="relative grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-6 lg:px-10">
+      <div className="relative grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -164,7 +161,6 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
             <Menu className="size-5" />
           </button>
           <Link to="/" className="focus-ring group flex min-w-0 items-center gap-2 rounded-lg" aria-label="AamX Enterprises home">
-            <MangoMark className="size-8 shrink-0 transition-transform duration-500 ease-juicy group-hover:-rotate-12" />
             <span className="truncate font-display text-[20px] font-semibold tracking-[-0.01em] text-ink">
               Aam<span className="italic text-gold-deep">X</span>
               <span className="hidden sm:inline"> Enterprises</span>
@@ -172,34 +168,15 @@ export function TopBar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () 
           </Link>
         </div>
 
-        {/* ⌘K search */}
-        <button
-          type="button"
-          onClick={onSearch}
-          aria-label="Search modules"
-          aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
-          className="focus-ring group hidden h-11 w-[min(400px,32vw)] items-center gap-3 rounded-full border border-gold/35 bg-white/60 px-4 text-left text-[13.5px] font-semibold text-ink-soft shadow-[inset_0_1px_0_rgba(255,255,255,.8)] transition-[border-color,background-color] duration-300 hover:border-gold hover:bg-white/85 md:flex"
-        >
-          <Search aria-hidden="true" className="size-[17px] text-gold-deep transition-transform duration-300 group-hover:scale-110" />
-          <span className="flex-1 truncate">Search modules…</span>
-          <kbd className="rounded-md border border-gold/40 bg-cream px-1.5 py-0.5 font-sans text-[11px] font-bold text-ink-soft">
-            {isMac ? '⌘' : 'Ctrl'} K
-          </kbd>
-        </button>
+        <div className="flex items-center gap-2 whitespace-nowrap rounded-full border border-gold/30 bg-white/60 px-2.5 py-2 text-[12px] font-bold text-ink sm:px-4 sm:text-[13px]">
+          <CalendarDays aria-hidden="true" className="hidden size-4 text-gold-deep sm:block" />
+          <time dateTime={now.toISOString()}>
+            <span className="xl:hidden">{formatShortDate(now)}</span>
+            <span className="hidden xl:inline">{formatLongDate(now)}</span>
+          </time>
+        </div>
 
         <div className="col-start-3 flex items-center justify-end gap-3">
-          <div className="hidden items-center gap-2 rounded-full border border-gold/30 bg-white/50 px-3.5 py-2 text-[12.5px] font-bold text-ink 2xl:flex">
-            <CalendarDays aria-hidden="true" className="size-4 text-gold-deep" />
-            <time dateTime={now.toISOString()}>{formatLongDate(now)}</time>
-          </div>
-          <button
-            type="button"
-            onClick={onSearch}
-            aria-label="Search modules"
-            className="focus-ring grid size-11 shrink-0 place-items-center rounded-full border border-gold/45 bg-white/60 text-ink md:hidden"
-          >
-            <Search className="size-[18px]" />
-          </button>
           <div className="hidden text-right leading-tight sm:block">
             <p className="text-[14px] font-bold text-ink">{user.name}</p>
             <div className="mt-1">

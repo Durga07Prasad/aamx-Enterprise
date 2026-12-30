@@ -19,3 +19,15 @@ export async function uploadBillPhoto(dataUrl: string): Promise<string> {
   if (error) throw toAppError(error);
   return path;
 }
+
+/** A short-lived link to view a saved photo (the bucket is private). */
+export async function billPhotoUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 300);
+  if (error) throw toAppError(error);
+  return data.signedUrl;
+}
+
+/** Deletes a photo nothing points at any more. Best effort: only the Super Admin may. */
+export async function removeBillPhoto(path: string): Promise<void> {
+  await supabase.storage.from(BUCKET).remove([path]).catch(() => undefined);
+}

@@ -27,6 +27,9 @@ export function formatLongDate(d: Date) {
 }
 
 /** "7:42 am" */
+const shortDate = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+export const formatShortDate = (d: Date) => shortDate.format(d);
+
 export function formatTime(d: Date) {
   return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 }
@@ -52,14 +55,6 @@ export function firstName(name: string) {
   return name.split(/\s+/)[0] ?? name;
 }
 
-export function greeting(d = new Date()) {
-  const h = d.getHours();
-  if (h >= 5 && h < 12) return 'Good morning';
-  if (h >= 12 && h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
-/** Parses a user-typed amount ("1,25,000.50") into a number, or NaN. */
 export function parseAmount(raw: string) {
   const cleaned = raw.replace(/[,\s₹]/g, '');
   if (cleaned === '') return NaN;

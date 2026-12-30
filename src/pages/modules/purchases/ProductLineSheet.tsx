@@ -90,7 +90,6 @@ export function ProductLineSheet({
       open={open}
       onClose={close}
       title="Add a product"
-      subtitle="Each line’s total is rate × quantity."
       footer={
         <>
           <AamwalaButton variant="ghost" onClick={submit(true)} icon={<Plus className="size-4" />}>
@@ -115,7 +114,7 @@ export function ProductLineSheet({
             </motion.p>
           )}
         </AnimatePresence>
-        <Field id="line-productId" label="Product name" error={errors.productId} className="sm:col-span-2" hint="From the product catalogue.">
+        <Field id="line-productId" label="Product name" error={errors.productId} className="sm:col-span-2">
           <SelectInput
             id="line-productId"
             data-autofocus

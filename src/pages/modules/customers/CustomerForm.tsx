@@ -169,8 +169,8 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <FormSection title="Customer identity" icon={Building} description="Who the customer is" plain={plain}>
-        <Field id={`${prefix}-cid`} label="Customer ID" hint={initial ? undefined : 'Generated automatically.'}>
+      <FormSection title="Customer identity" icon={Building} plain={plain}>
+        <Field id={`${prefix}-cid`} label="Customer ID">
           <ReadonlyValue id={`${prefix}-cid`} value={nextId} emphasis />
         </Field>
         <Field id={id('companyName')} label="Company name" error={errors.companyName}>
@@ -197,7 +197,7 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
         )}
       </FormSection>
 
-      <FormSection title="Contact" icon={Phone} description="How to reach them and where to bill" plain={plain}>
+      <FormSection title="Contact" icon={Phone} plain={plain}>
         <Field id={id('mobile')} label="Mobile number" error={errors.mobile}>
           <TextInput id={id('mobile')} type="tel" inputMode="tel" autoComplete="tel" value={draft.mobile} invalid={!!errors.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" />
         </Field>
@@ -209,9 +209,9 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
         </Field>
       </FormSection>
 
-      <FormSection title="Credit & guarantee" icon={CreditCard} description="Tax details, credit and who stands behind it" plain={plain}>
-        <Field id={id('gstNumber')} label="GST number" optional hint="Only if the customer is GST-registered." error={errors.gstNumber}>
-          <TextInput id={id('gstNumber')} value={draft.gstNumber} invalid={!!errors.gstNumber} hasHint onChange={(e) => set('gstNumber', e.target.value.toUpperCase())} placeholder="29AAFCF1122K1Z3" maxLength={15} className="uppercase tracking-wider" />
+      <FormSection title="Credit & guarantee" icon={CreditCard} plain={plain}>
+        <Field id={id('gstNumber')} label="GST number" optional error={errors.gstNumber}>
+          <TextInput id={id('gstNumber')} value={draft.gstNumber} invalid={!!errors.gstNumber} onChange={(e) => set('gstNumber', e.target.value.toUpperCase())} placeholder="29AAFCF1122K1Z3" maxLength={15} className="uppercase tracking-wider" />
         </Field>
         <Field id={id('creditLimit')} label="Credit limit" error={errors.creditLimit}>
           <TextInput id={id('creditLimit')} inputMode="decimal" prefix="₹" value={draft.creditLimit} invalid={!!errors.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} placeholder="0" className="tabular" />
@@ -264,7 +264,7 @@ export function CustomerForm({ initial, plain, onSaved, onCancel }: CustomerForm
       {plain ? (
         <div className="flex flex-wrap justify-end gap-3 border-t border-gold/25 pt-5">{actions}</div>
       ) : (
-        <FormActionBar note="Fields marked (optional) can be left empty.">{actions}</FormActionBar>
+        <FormActionBar>{actions}</FormActionBar>
       )}
     </form>
   );

@@ -1,5 +1,4 @@
 import type { Voucher } from '../../../data/types';
-import { MangoMark } from '../../../components/brand/MangoMark';
 import { BUSINESS } from '../../../lib/business';
 import { amountInWords, formatDate, formatINR } from '../../../lib/format';
 
@@ -20,7 +19,6 @@ export function VoucherDocument({ voucher, preparedBy }: { voucher: Voucher; pre
     >
       <header className="flex items-center justify-between gap-6 px-8 py-6" style={{ background: 'linear-gradient(135deg,#1F4D2B,#143820)' }}>
         <div className="flex items-center gap-3 text-[#FFF8EC]">
-          <MangoMark className="size-12" tone="cream" />
           <div>
             <div className="font-display text-[28px] font-semibold leading-none">
               Aam<span className="italic" style={{ color: '#EAD7A6' }}>X</span>

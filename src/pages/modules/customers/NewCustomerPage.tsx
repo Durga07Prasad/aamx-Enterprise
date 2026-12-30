@@ -18,7 +18,6 @@ export default function NewCustomerPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="New Customer"
-        description="Add a buyer with their contact details, credit limit and guarantor. The customer ID is created for you."
         aside={
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div

@@ -1,16 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView } from 'motion/react';
-import { Eye, Layers, Pencil, Plus, Printer, Search, Settings2, Trash, X } from 'lucide-react';
+import { Eye, Layers, Pencil, Plus, Printer, Search, Trash, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
 import { authService } from '../../../auth/authService';
-import { describeSaveError, useCollection, useSetting } from '../../../data/db';
-import { voucherSettings, vouchersRepo } from '../../../data/repos';
-import { VOUCHER_TYPES, type Voucher, type VoucherSettings } from '../../../data/types';
+import { describeSaveError, useCollection } from '../../../data/db';
+import { vouchersRepo } from '../../../data/repos';
+import { VOUCHER_TYPES, type Voucher } from '../../../data/types';
 import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../components/ui/layout';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { Sheet } from '../../../components/ui/Sheet';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { SelectInput } from '../../../components/ui/form';
 import { useToast } from '../../../components/ui/Toast';
 import { usePrint } from '../../../components/ui/Print';
 import { amountInWords, formatDate, formatINR, formatINRWhole } from '../../../lib/format';
@@ -64,74 +63,10 @@ function SummaryBox({ label, amount, count, icon: Icon, accent, highlight }: { l
   );
 }
 
-function AccessPicker({
-  label,
-  description,
-  value,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  value: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const staff = useMemo(() => authService.listStaff().filter((s) => s.role !== 'super_admin'), []);
-  const available = staff.filter((s) => !value.includes(s.employeeId));
-  const selectId = `access-${label.replace(/\s+/g, '-').toLowerCase()}`;
-  return (
-    <div className="rounded-2xl border border-gold/30 bg-white/55 p-5">
-      <h3 className="font-display text-[18px] font-semibold text-ink">{label}</h3>
-      <p className="mb-4 text-[13px] font-medium text-ink-soft">{description}</p>
-      <label htmlFor={selectId} className="mb-1.5 block text-[13px] font-bold text-ink">
-        Add an employee ID
-      </label>
-      <SelectInput
-        id={selectId}
-        value=""
-        placeholder={available.length ? 'Choose an employee' : 'Everyone already has access'}
-        options={available.map((s) => ({ value: s.employeeId, label: `${s.employeeId} — ${s.name}` }))}
-        onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-      />
-      <ul className="mt-4 flex flex-wrap gap-2" aria-label={`${label} list`}>
-        <li className="inline-flex items-center gap-2 rounded-full border border-gold/50 bg-ivory px-3 py-1.5 text-[12.5px] font-bold text-gold-deep">
-          Super Admin · always
-        </li>
-        <AnimatePresence initial={false}>
-          {value.map((idv) => {
-            const s = staff.find((x) => x.employeeId === idv);
-            return (
-              <motion.li
-                key={idv}
-                layout
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                className="inline-flex items-center gap-2 rounded-full border border-leaf/25 bg-leaf/[0.07] py-1 pl-3 pr-1 text-[12.5px] font-bold text-leaf"
-              >
-                {idv}
-                {s ? ` · ${s.name}` : ''}
-                <button
-                  type="button"
-                  aria-label={`Remove ${idv}`}
-                  onClick={() => onChange(value.filter((x) => x !== idv))}
-                  className="focus-ring grid size-6 place-items-center rounded-full hover:bg-leaf/15"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </motion.li>
-            );
-          })}
-        </AnimatePresence>
-      </ul>
-    </div>
-  );
-}
-
 export default function VoucherManagementPage({ mod }: ModuleProps) {
   const user = useUser();
   const toast = useToast();
   const vouchers = useCollection(vouchersRepo);
-  const settings = useSetting(voucherSettings);
   const { print, portal } = usePrint();
   const staff = useMemo(() => authService.listStaff(), []);
 
@@ -139,14 +74,10 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
   const [viewing, setViewing] = useState<Voucher | null>(null);
   const [editing, setEditing] = useState<Voucher | null>(null);
   const [deleting, setDeleting] = useState<Voucher | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsDraft, setSettingsDraft] = useState<VoucherSettings>(settings);
-  const [savingSettings, setSavingSettings] = useState(false);
   const [removing, setRemoving] = useState(false);
 
+  // Only the Super Admin changes or removes records; the database enforces it.
   const isOwner = user.role === 'super_admin';
-  const canEdit = isOwner || settings.editAccess.includes(user.employeeId);
-  const canDelete = isOwner || settings.deleteAccess.includes(user.employeeId);
 
   const totals = VOUCHER_TYPES.map((t) => {
     const list = vouchers.filter((v) => v.type === t);
@@ -166,25 +97,10 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="Voucher Management"
-        description="Every voucher, by category. Search by voucher number, open any voucher to view or print it, and edit or delete it if you have access."
         aside={
-          <div className="flex flex-wrap gap-3">
-            {isOwner && (
-              <AamwalaButton
-                variant="gold"
-                icon={<Settings2 className="size-[18px]" />}
-                onClick={() => {
-                  setSettingsDraft(settings);
-                  setSettingsOpen(true);
-                }}
-              >
-                Voucher settings
-              </AamwalaButton>
-            )}
-            <AamwalaButton to={modulePath('new-voucher')} variant="primary" icon={<Plus className="size-[18px]" />}>
-              New voucher
-            </AamwalaButton>
-          </div>
+          <AamwalaButton to={modulePath('new-voucher')} variant="primary" icon={<Plus className="size-[18px]" />}>
+            New voucher
+          </AamwalaButton>
         }
       />
 
@@ -212,7 +128,6 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
         </div>
         <p className="text-[13px] font-semibold text-ink-soft">
           {rows.length} of {vouchers.length} vouchers
-          {!canEdit && !canDelete && ' · view only'}
         </p>
       </motion.div>
 
@@ -227,7 +142,6 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
         {rows.length === 0 ? (
           <EmptyState
             title={q ? 'No voucher with that number' : 'No vouchers yet'}
-            body={q ? `Nothing matches “${query}”.` : 'Vouchers you record will be listed here.'}
           />
         ) : (
           <ul>
@@ -263,12 +177,12 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
                       <AamwalaButton size="icon" variant="ghost" aria-label={`View voucher ${v.id}`} title="View" onClick={() => setViewing(v)}>
                         <Eye className="size-[18px]" />
                       </AamwalaButton>
-                      {canEdit && (
+                      {isOwner && (
                         <AamwalaButton size="icon" variant="ghost" aria-label={`Edit voucher ${v.id}`} title="Edit" onClick={() => setEditing(v)}>
                           <Pencil className="size-[17px]" />
                         </AamwalaButton>
                       )}
-                      {canDelete && (
+                      {isOwner && (
                         <AamwalaButton size="icon" variant="danger" aria-label={`Delete voucher ${v.id}`} title="Delete" onClick={() => setDeleting(v)}>
                           <Trash className="size-[17px]" />
                         </AamwalaButton>
@@ -331,59 +245,8 @@ export default function VoucherManagementPage({ mod }: ModuleProps) {
       </Sheet>
 
       {/* Edit */}
-      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing ? `Edit voucher ${editing.id}` : ''} subtitle="Changes are saved to every record." size="lg">
+      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing ? `Edit voucher ${editing.id}` : ''} size="lg">
         {editing && <VoucherForm key={editing.id} initial={editing} plain onCancel={() => setEditing(null)} onSaved={() => setEditing(null)} />}
-      </Sheet>
-
-      {/* Settings (Super Admin) */}
-      <Sheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        title="Voucher settings"
-        subtitle="Choose which employees may edit or delete vouchers."
-        footer={
-          <>
-            <AamwalaButton variant="ghost" onClick={() => setSettingsOpen(false)}>
-              Cancel
-            </AamwalaButton>
-            <AamwalaButton
-              variant="primary"
-              loading={savingSettings}
-              onClick={async () => {
-                setSavingSettings(true);
-                try {
-                  await voucherSettings.set(settingsDraft);
-                  setSettingsOpen(false);
-                  toast({ title: 'Voucher access saved' });
-                } catch (err) {
-                  toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
-                } finally {
-                  setSavingSettings(false);
-                }
-              }}
-            >
-              Save settings
-            </AamwalaButton>
-          </>
-        }
-      >
-        <div className="space-y-5">
-          <AccessPicker
-            label="Edit access"
-            description="These employees can change any voucher."
-            value={settingsDraft.editAccess}
-            onChange={(ids) => setSettingsDraft((d) => ({ ...d, editAccess: ids }))}
-          />
-          <AccessPicker
-            label="Delete access"
-            description="These employees can delete vouchers from every record."
-            value={settingsDraft.deleteAccess}
-            onChange={(ids) => setSettingsDraft((d) => ({ ...d, deleteAccess: ids }))}
-          />
-          <p className="text-[12.5px] font-semibold text-ink-soft">
-            The server must enforce these rules too; the app only hides the buttons.
-          </p>
-        </div>
       </Sheet>
 
       <ConfirmDialog

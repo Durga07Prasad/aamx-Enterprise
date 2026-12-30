@@ -131,8 +131,3 @@ export interface Invoice extends Stamped {
   total: number;
   notes?: string;
 }
-
-export interface VoucherSettings {
-  editAccess: string[]; // employee ids
-  deleteAccess: string[];
-}

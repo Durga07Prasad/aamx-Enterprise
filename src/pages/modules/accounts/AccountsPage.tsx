@@ -14,7 +14,7 @@ import { ROLE_META } from '../../../auth/roles';
 import { ROLE_ICON } from '../../../components/brand/icons';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { Field, Segmented, TextArea } from '../../../components/ui/form';
+import { Field, Segmented, SelectInput, TextArea } from '../../../components/ui/form';
 import { DetailList, EmptyState, PageHeader, Panel, StatusPill } from '../../../components/ui/layout';
 import { Sheet } from '../../../components/ui/Sheet';
 import { useToast } from '../../../components/ui/Toast';
@@ -31,14 +31,11 @@ const STATUS: Record<AccountStatus, { tab: string; pill: string; tone: 'green' |
 };
 const TABS: AccountStatus[] = ['pending', 'approved', 'disabled', 'rejected'];
 
-const EMPTY_COPY: Record<AccountStatus, { title: string; body: string }> = {
-  pending: {
-    title: 'No requests waiting',
-    body: 'When someone asks for an Admin or Team account from the sign-in page, their request appears here for you to approve.',
-  },
-  approved: { title: 'No active accounts', body: 'Approved accounts appear here.' },
-  disabled: { title: 'No disabled accounts', body: 'Accounts you disable appear here and can be restored at any time.' },
-  rejected: { title: 'No rejected requests', body: 'Requests you reject appear here. You can still approve them later.' },
+const EMPTY_TITLE: Record<AccountStatus, string> = {
+  pending: 'No requests waiting',
+  approved: 'No active accounts',
+  disabled: 'No disabled accounts',
+  rejected: 'No rejected requests',
 };
 
 const when = (iso: string) => `${formatDate(iso)}, ${formatTime(new Date(iso))}`;
@@ -150,7 +147,6 @@ export default function AccountsPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(me.role, mod)}
         title="Accounts & Approvals"
-        description="New Admin and Team accounts can’t sign in until you approve them. Review each request, choose the role it gets, and disable access whenever someone leaves."
       />
 
       <motion.div variants={fadeUp} className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -192,8 +188,7 @@ export default function AccountsPage({ mod }: ModuleProps) {
         </div>
         {rows.length === 0 ? (
           <EmptyState
-            title={q ? 'No matching accounts' : EMPTY_COPY[tab].title}
-            body={q ? `Nothing in ${STATUS[tab].tab.toLowerCase()} matches “${query}”.` : EMPTY_COPY[tab].body}
+            title={q ? 'No matching accounts' : EMPTY_TITLE[tab]}
           />
         ) : (
           <ul>
@@ -282,32 +277,19 @@ export default function AccountsPage({ mod }: ModuleProps) {
 
             {(open.status === 'pending' || open.status === 'rejected') && (
               <div className="mt-6 space-y-5 rounded-2xl border border-gold/35 bg-ivory/70 p-5">
-                <div>
-                  <p className="mb-2 text-[13.5px] font-bold text-ink">Approve as</p>
-                  <Segmented
+                <Field id="grant-role" label="Approve as">
+                  <SelectInput
                     id="grant-role"
-                    label="Approve as"
                     value={grantRole}
-                    onChange={setGrantRole}
-                    options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label, tone: ROLE_META[r].accentText }))}
+                    options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label }))}
+                    onChange={(e) => setGrantRole(e.target.value as RequestableRole)}
                   />
-                  {grantRole !== open.requestedRole && (
-                    <p className="mt-2 text-[12.5px] font-semibold text-[#7A4B00]">
-                      They asked for {ROLE_META[open.requestedRole].label}. They’ll get {ROLE_META[grantRole].label} access instead.
-                    </p>
-                  )}
-                  <p className="mt-2 text-[12.5px] font-medium text-ink-soft">
-                    {grantRole === 'admin'
-                      ? 'Admins can add entries and open management, ledgers and reports.'
-                      : 'Team members can add new entries only.'}
-                  </p>
-                </div>
+                </Field>
                 {open.status === 'pending' && (
                   <Field
                     id="reject-reason"
-                    label="Reason, if you reject"
+                    label="Reason shown to them, if you reject"
                     optional
-                    hint="Shown to them when they try to sign in."
                   >
                     <TextArea
                       id="reject-reason"

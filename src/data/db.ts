@@ -148,7 +148,7 @@ export interface Collection<T extends Stamped> {
   get(id: string): T | undefined;
   /**
    * Saves a new record. The database issues the id from the prefix, unless
-   * `opts.id` is given (a voucher number typed by hand); a taken id throws
+   * `opts.id` is given (a number typed by hand); a taken id throws
    * DuplicateIdError. Ids are compared without regard to case or spaces.
    */
   create(data: NewRecord<T>, opts?: { id?: string }): Promise<T>;
@@ -296,54 +296,4 @@ export function createCollection<T extends Stamped>(opts: {
 /** Live list of a collection's records. */
 export function useCollection<T extends Stamped>(collection: Collection<T>): T[] {
   return useSyncExternalStore(collection.subscribe, collection.list, collection.list);
-}
-
-// ── Single-value settings ─────────────────────────────────────
-
-export interface Setting<T> extends Syncable {
-  get(): T;
-  set(next: T): Promise<void>;
-  subscribe(listener: Listener): () => void;
-}
-
-export function createSetting<T extends object>(key: string, fallback: T): Setting<T> {
-  const listeners = new Set<Listener>();
-  let cache: T = fallback;
-  const commit = (next: T) => {
-    cache = next;
-    listeners.forEach((l) => l());
-  };
-  const read = (value: unknown) => ({ ...fallback, ...(value as Partial<T>) }) as T;
-
-  return {
-    table: 'settings',
-    get: () => cache,
-    async set(next) {
-      const { error } = await supabase.from('settings').upsert({ key, value: next }).select('key').single();
-      if (error) throw toAppError(error);
-      commit(next);
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    async load() {
-      const { data, error } = await supabase.from('settings').select('value').eq('key', key).maybeSingle();
-      if (error) throw toAppError(error);
-      commit(data ? read(data.value) : fallback);
-    },
-    apply(change) {
-      const row = change.new as Row;
-      if (change.eventType !== 'DELETE' && row?.key === key) commit(read(row.value));
-    },
-    reset() {
-      if (cache !== fallback) commit(fallback);
-    },
-  };
-}
-
-export function useSetting<T>(setting: Setting<T>): T {
-  return useSyncExternalStore(setting.subscribe, setting.get, setting.get);
 }

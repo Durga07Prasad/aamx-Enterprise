@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
-import { Eye, EyeOff, Lock, Mail, KeyRound, Check, Hourglass, Moon, Sun, Sunrise, Sunset, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, Mail, KeyRound, Check, Hourglass, UserPlus } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { AuthError, authService, type RequestableRole } from '../auth/authService';
 import { ROLE_HOME, ROLE_META, type Role } from '../auth/roles';
@@ -12,17 +12,11 @@ import { LeafGlyph, ROLE_ICON } from '../components/brand/icons';
 import { AamwalaButton } from '../components/ui/AamwalaButton';
 import { FloatingInput } from '../components/ui/FloatingInput';
 import { RoleSelector } from '../components/ui/RoleSelector';
-import { SCENES, type SceneName } from '../lib/scenes';
-import type { SeasonName } from '../lib/seasons';
-import { SEASONS } from '../lib/seasons';
 import { MODULES_BY_SLUG, canOpenModule } from '../lib/modules';
 import { cardIn, ease, fadeUp, shakeKeyframes } from '../lib/motion';
-import { firstName, formatTime } from '../lib/format';
-import { useNow } from '../lib/hooks';
+import { firstName } from '../lib/format';
 import { cn } from '../lib/cn';
 import { RequestAccessForm } from './login/RequestAccessForm';
-
-const SCENE_ICON: Record<SceneName, typeof Sun> = { dawn: Sunrise, day: Sun, evening: Sunset, night: Moon };
 
 // The orchard is the heaviest part of the page: load it separately so the
 // sign-in card paints first, then fade the scene in over a plain sky.
@@ -70,9 +64,7 @@ export default function LoginPage() {
   const orchardReady = useOrchardReady();
   const playTransition = useSplitTransition();
   const reduce = useReducedMotion();
-  const now = useNow(30_000);
-
-  const { scene, season, sceneTheme: theme } = useScene();
+  const { scene, sceneTheme: theme } = useScene();
 
   const [role, setRole] = useState<Role>('super_admin');
   const [email, setEmail] = useState('');
@@ -181,34 +173,11 @@ export default function LoginPage() {
       )}
 
       <div className="pointer-events-none relative z-10 grid min-h-dvh lg:grid-cols-[1.12fr_1fr]">
-        {/* ── Left: headline over the orchard (desktop) ───────────── */}
-        <section
-          className="hidden flex-col justify-end px-12 pb-14 lg:flex xl:px-16"
-          style={{ color: theme.heroText, textShadow: theme.heroShadow }}
-          aria-label="Welcome"
-        >
-          <div className="mb-[max(19vh,120px)] max-w-[560px]">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={scene}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.9, ease }}
-              >
-                <SceneChip scene={scene} season={season} time={formatTime(now)} />
-                <h1 className="mt-5 font-display text-[52px] font-semibold leading-[1.04] tracking-tight xl:text-[60px]">
-                  {theme.headline}
-                </h1>
-                <p className="mt-4 max-w-md text-[16.5px] font-semibold leading-relaxed" style={{ color: theme.heroMuted }}>
-                  {theme.subline}
-                </p>
-              </motion.div>
-            </AnimatePresence>
-          </div>
+        {/* ── Left: the orchard (desktop) ─────────────────────────── */}
+        <section className="hidden flex-col justify-end px-12 pb-14 lg:flex xl:px-16">
           {/* Sits on the dark ground in every scene, so it is always cream. */}
           <p className="text-[12.5px] font-semibold text-cream/90" style={{ textShadow: '0 1px 8px rgba(0,0,0,.45)' }}>
-            © {now.getFullYear()} AamX Enterprises · Bengaluru
+            © {new Date().getFullYear()} AamX Enterprises · Bengaluru
           </p>
         </section>
 
@@ -309,9 +278,6 @@ export default function LoginPage() {
                             <h2 id="signin-heading" className="font-display text-[24px] font-semibold leading-tight text-ink">
                               {meta.heading}
                             </h2>
-                            <p className="text-[13.5px] font-semibold" style={{ color: meta.accentText }}>
-                              {meta.blurb}
-                            </p>
                           </div>
                         </motion.div>
                       </AnimatePresence>
@@ -413,8 +379,7 @@ export default function LoginPage() {
                             exit={{ opacity: 0, y: -6 }}
                             className="rounded-2xl border border-gold/40 bg-ivory/90 px-4 py-3 text-[13px] font-semibold leading-relaxed text-ink-soft"
                           >
-                            Passwords are reset by your Super Admin. Ask them to send you a new one — for your safety we never
-                            reset passwords by email.
+                            Ask your Super Admin to reset your password.
                           </motion.p>
                         )}
                       </AnimatePresence>
@@ -481,50 +446,10 @@ export default function LoginPage() {
                   </motion.div>
                 )}
               </AnimatePresence>
-
-              <motion.p
-                variants={fadeUp}
-                className="mt-6 flex items-center justify-center gap-2 text-[12.5px] font-semibold text-ink-soft"
-              >
-                <Lock aria-hidden="true" className="size-3.5 text-gold-deep" />
-                Private workspace of AamX Enterprises
-              </motion.p>
             </motion.section>
-          </div>
-
-          {/* Phones/tablets: time-of-day chip under the card, clear of the mangoes */}
-          <div className="pointer-events-auto mt-5 lg:hidden">
-            <SceneChip scene={scene} season={season} time={formatTime(now)} />
           </div>
         </main>
       </div>
     </div>
-  );
-}
-
-function SceneChip({ scene, season, time }: { scene: SceneName; season: SeasonName; time: string }) {
-  const theme = SCENES[scene];
-  const seasonLabel = SEASONS[season].caption;
-  const Icon = SCENE_ICON[scene];
-  return (
-    <span
-      className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold backdrop-blur-md"
-      style={{ background: theme.chipBg, borderColor: theme.chipBorder, color: theme.heroText, textShadow: 'none' }}
-    >
-      <Icon aria-hidden="true" className="size-4" />
-      {theme.caption}
-      {seasonLabel && (
-        <>
-          <span aria-hidden="true" className="opacity-50">
-            ·
-          </span>
-          <span>{seasonLabel}</span>
-        </>
-      )}
-      <span aria-hidden="true" className="opacity-50">
-        ·
-      </span>
-      <span className="tabular">{time}</span>
-    </span>
   );
 }

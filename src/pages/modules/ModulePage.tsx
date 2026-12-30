@@ -15,6 +15,7 @@ const READY: Record<string, LazyExoticComponent<ComponentType<ModuleProps>>> = {
   'new-purchase': lazy(() => import('./purchases/NewPurchasePage')),
   'new-invoice': lazy(() => import('./invoices/NewInvoicePage')),
   'new-voucher': lazy(() => import('./vouchers/NewVoucherPage')),
+  'purchase-management': lazy(() => import('./purchases/PurchaseManagementPage')),
   'voucher-management': lazy(() => import('./vouchers/VoucherManagementPage')),
   accounts: lazy(() => import('./accounts/AccountsPage')),
 };

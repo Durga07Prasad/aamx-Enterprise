@@ -38,7 +38,6 @@ export const FESTIVALS: { season: SeasonName; date: string; daysBefore: number; 
 export interface SeasonTheme {
   label: string;
   /** Short line for chips, e.g. "Mango season". */
-  caption: string;
   /** Accent for small touches (User dashboard header, chips). */
   accent: string;
   /** Accent for text: ≥ 4.5:1 on cream. */
@@ -58,42 +57,36 @@ export interface SeasonTheme {
 export const SEASONS: Record<SeasonName, SeasonTheme> = {
   mango: {
     label: 'Mango season',
-    caption: 'Mango season',
     accent: '#F4A300',
     accentText: '#8A5A00',
     ornaments: { blossoms: true, bees: true },
   },
   monsoon: {
     label: 'Monsoon',
-    caption: 'Monsoon showers',
     accent: '#3E7C6B',
     accentText: '#2B5E50',
     ornaments: { rain: true },
   },
   diwali: {
     label: 'Diwali',
-    caption: 'Happy Diwali',
     accent: '#FF8C1A',
     accentText: '#A64B00',
     ornaments: { garland: true, diyas: true },
   },
   ugadi: {
     label: 'Ugadi',
-    caption: 'Ugadi greetings',
     accent: '#2F6B3A',
     accentText: '#1F4D2B',
     ornaments: { toran: true },
   },
   sankranti: {
     label: 'Sankranti',
-    caption: 'Happy Sankranti',
     accent: '#F4715A',
     accentText: '#A63A24',
     ornaments: { kites: true },
   },
   none: {
     label: 'Orchard',
-    caption: '',
     accent: '#C9A24B',
     accentText: '#7A5C14',
     ornaments: {},

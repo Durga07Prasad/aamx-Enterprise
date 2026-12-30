@@ -88,7 +88,6 @@ export default function NewAgentPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="New Agent"
-        description="Register a factory you buy from. Its name will appear in purchase entries and factory payment vouchers."
         aside={
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={nextId} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}>
@@ -99,8 +98,8 @@ export default function NewAgentPage({ mod }: ModuleProps) {
       />
 
       <form onSubmit={onSubmit} noValidate>
-        <FormSection title="Factory" icon={Factory} description="The factory and the person you deal with">
-          <Field id="agent-aid" label="Agent ID" hint="Generated automatically.">
+        <FormSection title="Factory" icon={Factory}>
+          <Field id="agent-aid" label="Agent ID">
             <ReadonlyValue id="agent-aid" value={nextId} emphasis />
           </Field>
           <Field id={id('factoryName')} label="Factory name" error={errors.factoryName}>
@@ -114,7 +113,7 @@ export default function NewAgentPage({ mod }: ModuleProps) {
           </Field>
         </FormSection>
 
-        <FormSection title="Contact & address" icon={Phone} description="How to reach the factory">
+        <FormSection title="Contact & address" icon={Phone}>
           <Field id={id('mobile')} label="Mobile number" error={errors.mobile}>
             <TextInput id={id('mobile')} type="tel" inputMode="tel" value={draft.mobile} invalid={!!errors.mobile} onChange={(e) => set('mobile', e.target.value)} placeholder="+91 98765 43210" autoComplete="tel" />
           </Field>
@@ -126,13 +125,13 @@ export default function NewAgentPage({ mod }: ModuleProps) {
           </Field>
         </FormSection>
 
-        <FormSection title="Bank details" icon={Landmark} description="Where factory payments are sent">
-          <Field id={id('bankDetails')} label="Bank details" error={errors.bankDetails} hint="Bank and branch, account number, IFSC — one per line." className="md:col-span-2">
+        <FormSection title="Bank details" icon={Landmark}>
+          <Field id={id('bankDetails')} label="Bank details" error={errors.bankDetails} className="md:col-span-2">
             <TextArea id={id('bankDetails')} rows={4} value={draft.bankDetails} invalid={!!errors.bankDetails} onChange={(e) => set('bankDetails', e.target.value)} placeholder={'Canara Bank, Chittoor Main\nA/c 0412 2010 4455\nIFSC CNRB0000412'} />
           </Field>
         </FormSection>
 
-        <FormActionBar note="Fields marked (optional) can be left empty.">
+        <FormActionBar>
           <AamwalaButton
             variant="ghost"
             icon={<RotateCcw className="size-4" />}

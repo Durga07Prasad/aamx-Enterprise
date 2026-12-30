@@ -23,6 +23,8 @@ const byStatusThenId = (a: Customer, b: Customer) => Number(b.active) - Number(a
 export default function CustomerDatabasePage({ mod }: ModuleProps) {
   const user = useUser();
   const toast = useToast();
+  // Only the Super Admin changes or removes records; the database enforces it.
+  const isOwner = user.role === 'super_admin';
   const customers = useCollection(customersRepo);
   const [query, setQuery] = useState('');
   const [viewing, setViewing] = useState<Customer | null>(null);
@@ -49,7 +51,6 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="Customer Database"
-        description="Every customer, with active customers listed first. Open one to see all its details, edit it or change its status."
         aside={
           <AamwalaButton to={modulePath('new-customer')} variant="primary" icon={<UserPlus className="size-[18px]" />}>
             New customer
@@ -88,7 +89,6 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
         {rows.length === 0 ? (
           <EmptyState
             title={q ? 'No matching customers' : 'No customers yet'}
-            body={q ? `Nothing matches “${query}”. Try an ID like Amx-C-001.` : 'Add your first customer to see them here.'}
           />
         ) : (
           <ul>
@@ -117,12 +117,16 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
                     <AamwalaButton size="icon" variant="ghost" aria-label={`View ${c.companyName}`} title="View" onClick={() => setViewing(c)}>
                       <Eye className="size-[18px]" />
                     </AamwalaButton>
-                    <AamwalaButton size="icon" variant="ghost" aria-label={`Edit ${c.companyName}`} title="Edit" onClick={() => setEditing(c)}>
-                      <Pencil className="size-[17px]" />
-                    </AamwalaButton>
-                    <AamwalaButton size="icon" variant="danger" aria-label={`Delete ${c.companyName}`} title="Delete" onClick={() => setDeleting(c)}>
-                      <Trash className="size-[17px]" />
-                    </AamwalaButton>
+                    {isOwner && (
+                      <>
+                        <AamwalaButton size="icon" variant="ghost" aria-label={`Edit ${c.companyName}`} title="Edit" onClick={() => setEditing(c)}>
+                          <Pencil className="size-[17px]" />
+                        </AamwalaButton>
+                        <AamwalaButton size="icon" variant="danger" aria-label={`Delete ${c.companyName}`} title="Delete" onClick={() => setDeleting(c)}>
+                          <Trash className="size-[17px]" />
+                        </AamwalaButton>
+                      </>
+                    )}
                   </div>
                 </motion.li>
               ))}
@@ -143,16 +147,18 @@ export default function CustomerDatabasePage({ mod }: ModuleProps) {
               <AamwalaButton variant="ghost" onClick={() => setViewing(null)}>
                 Close
               </AamwalaButton>
-              <AamwalaButton
-                variant="primary"
-                icon={<Pencil className="size-4" />}
-                onClick={() => {
-                  setEditing(viewing);
-                  setViewing(null);
-                }}
-              >
-                Edit
-              </AamwalaButton>
+              {isOwner && (
+                <AamwalaButton
+                  variant="primary"
+                  icon={<Pencil className="size-4" />}
+                  onClick={() => {
+                    setEditing(viewing);
+                    setViewing(null);
+                  }}
+                >
+                  Edit
+                </AamwalaButton>
+              )}
             </>
           )
         }

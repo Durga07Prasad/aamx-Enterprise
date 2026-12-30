@@ -25,8 +25,6 @@ interface OwnProps {
   icon?: ReactNode;
   trailingIcon?: ReactNode;
   loading?: boolean;
-  /** Tile only: second line under the label. */
-  description?: string;
   /** Tile only: small chip in the corner, e.g. "Soon". */
   badge?: string;
   fullWidth?: boolean;
@@ -98,7 +96,6 @@ export function AamwalaButton(props: AamwalaButtonProps) {
     icon,
     trailingIcon,
     loading = false,
-    description,
     badge,
     fullWidth,
     shine = false,
@@ -159,9 +156,6 @@ export function AamwalaButton(props: AamwalaButtonProps) {
           )}
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[17px] font-semibold leading-snug text-ink">{children}</span>
-            {description && (
-              <span className="mt-1 block text-[13px] font-medium leading-snug text-ink-soft">{description}</span>
-            )}
           </span>
           <ArrowUpRight aria-hidden="true" className="aw-arrow size-5 shrink-0 text-gold-deep opacity-50" />
           {badge && (
@@ -239,7 +233,6 @@ export function AamwalaButton(props: AamwalaButtonProps) {
     icon: _i,
     trailingIcon: _t,
     loading: _l,
-    description: _d,
     badge: _b,
     fullWidth: _f,
     shine: _sh,

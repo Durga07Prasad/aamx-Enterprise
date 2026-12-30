@@ -14,9 +14,7 @@ import { isSupabaseConfigured } from './lib/supabase';
 
 // The signed-in shell (sidebar, top bar, module icons) loads after sign-in, keeping the login page light.
 const AppLayout = lazy(() => import('./components/layout/AppLayout').then((m) => ({ default: m.AppLayout })));
-const SuperAdminPage = lazy(() => import('./pages/SuperAdminPage'));
-const AdminPage = lazy(() => import('./pages/AdminPage'));
-const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const ModulePage = lazy(() => import('./pages/modules/ModulePage'));
 
@@ -71,7 +69,7 @@ export default function App() {
                       path="/super-admin"
                       element={
                         <RequireRole role="super_admin">
-                          <SuperAdminPage />
+                          <DashboardPage />
                         </RequireRole>
                       }
                     />
@@ -79,7 +77,7 @@ export default function App() {
                       path="/admin"
                       element={
                         <RequireRole role="admin">
-                          <AdminPage />
+                          <DashboardPage />
                         </RequireRole>
                       }
                     />
@@ -87,7 +85,7 @@ export default function App() {
                       path="/dashboard"
                       element={
                         <RequireRole role="user">
-                          <UserDashboardPage />
+                          <DashboardPage />
                         </RequireRole>
                       }
                     />

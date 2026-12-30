@@ -14,7 +14,6 @@ export default function NewVoucherPage({ mod }: ModuleProps) {
       <PageHeader
         crumbs={moduleCrumbs(user.role, mod)}
         title="New Voucher Entry"
-        description="Enter the voucher number, then the payment details. The “Paid to” field changes with the voucher type: factories and purchases are picked from your records."
       />
       <VoucherForm />
     </motion.div>

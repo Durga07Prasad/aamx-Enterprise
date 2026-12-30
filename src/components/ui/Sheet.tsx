@@ -19,6 +19,9 @@ interface SheetProps {
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+/** Open sheets, oldest first: only the top one answers Esc and keeps focus inside. */
+const openSheets: string[] = [];
+
 /**
  * A sheet that slides over the page: from the right on tablets/desktops,
  * up from the bottom on phones. Esc closes it; focus stays inside while open.
@@ -39,7 +42,9 @@ export function Sheet({ open, onClose, title, subtitle, footer, children, size =
       const first = panelRef.current?.querySelector<HTMLElement>('[data-autofocus]') ?? panelRef.current;
       first?.focus();
     }, 60);
+    openSheets.push(titleId);
     const onKey = (e: KeyboardEvent) => {
+      if (openSheets[openSheets.length - 1] !== titleId) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         closeRef.current();
@@ -62,6 +67,7 @@ export function Sheet({ open, onClose, title, subtitle, footer, children, size =
     return () => {
       window.clearTimeout(t);
       document.removeEventListener('keydown', onKey);
+      openSheets.splice(openSheets.lastIndexOf(titleId), 1);
       previous?.focus?.();
     };
   }, [open]);

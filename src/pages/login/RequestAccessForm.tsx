@@ -13,7 +13,7 @@ import { ROLE_META } from '../../auth/roles';
 import { ROLE_ICON } from '../../components/brand/icons';
 import { AamwalaButton } from '../../components/ui/AamwalaButton';
 import { FloatingInput } from '../../components/ui/FloatingInput';
-import { FieldError, Segmented } from '../../components/ui/form';
+import { Field, FieldError, SelectInput } from '../../components/ui/form';
 import { ease } from '../../lib/motion';
 import { cn } from '../../lib/cn';
 import { isEmail, isMobile, required, type Errors } from '../../lib/validate';
@@ -28,11 +28,6 @@ interface Draft {
 
 const EMPTY: Draft = { name: '', email: '', mobile: '', password: '', confirm: '' };
 const ORDER: (keyof Draft)[] = ['name', 'email', 'mobile', 'password', 'confirm'];
-
-const ROLE_SUMMARY: Record<RequestableRole, string> = {
-  admin: 'Runs the day’s operations: entries, management, ledgers and reports.',
-  user: 'Records today’s entries: purchases, vouchers, customers and agents.',
-};
 
 function validate(d: Draft): Errors<Draft> {
   const e: Errors<Draft> = {};
@@ -115,28 +110,8 @@ export function RequestAccessForm({
         <h2 className="mt-4 font-display text-[24px] font-semibold text-ink">Request sent</h2>
         <p className="mx-auto mt-2 max-w-[340px] text-[14px] font-medium leading-relaxed text-ink-soft">
           Your <strong className="text-ink">{meta.label}</strong> account for{' '}
-          <strong className="break-all text-ink">{sentTo}</strong> is waiting for the Super Admin’s approval. Once
-          it’s approved, sign in with this email and the password you chose.
+          <strong className="break-all text-ink">{sentTo}</strong> is waiting for the Super Admin’s approval.
         </p>
-        <ol className="mx-auto mt-5 max-w-[320px] space-y-2 text-left text-[13px] font-semibold text-ink-soft">
-          {[
-            ['Request sent', true],
-            ['Super Admin reviews it', false],
-            ['You sign in', false],
-          ].map(([label, done], i) => (
-            <li key={label as string} className="flex items-center gap-3">
-              <span
-                className={cn(
-                  'grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-extrabold',
-                  done ? 'border-leaf bg-leaf text-cream' : 'border-gold/60 bg-white/70 text-gold-deep',
-                )}
-              >
-                {done ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
-              </span>
-              {label}
-            </li>
-          ))}
-        </ol>
         <div className="mt-6">
           <AamwalaButton
             variant="primary"
@@ -170,34 +145,18 @@ export function RequestAccessForm({
           <h2 id="signin-heading" className="font-display text-[24px] font-semibold leading-tight text-ink">
             Request access
           </h2>
-          <p className="text-[13.5px] font-semibold text-ink-soft">The Super Admin approves every new account.</p>
         </div>
       </div>
 
       <div className="mt-5">
-        <p id="ra-role-label" className="mb-2 text-[13px] font-bold text-ink">
-          Account type
-        </p>
-        <Segmented
-          id="ra-role"
-          label="Account type"
-          value={role}
-          onChange={setRole}
-          options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label, tone: ROLE_META[r].accentText }))}
-        />
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.p
-            key={role}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2 }}
-            className="mt-2 text-[12.5px] font-semibold"
-            style={{ color: meta.accentText }}
-          >
-            {ROLE_SUMMARY[role]}
-          </motion.p>
-        </AnimatePresence>
+        <Field id="ra-role" label="Account type">
+          <SelectInput
+            id="ra-role"
+            value={role}
+            options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_META[r].label }))}
+            onChange={(e) => setRole(e.target.value as RequestableRole)}
+          />
+        </Field>
       </div>
 
       <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-5 space-y-3.5">
@@ -218,7 +177,7 @@ export function RequestAccessForm({
           <FloatingInput
             id="ra-email"
             type="email"
-            label="Work email address"
+            label="Email address"
             autoComplete="email"
             inputMode="email"
             icon={<Mail className="size-[18px]" />}

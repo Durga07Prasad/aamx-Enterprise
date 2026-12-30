@@ -41,16 +41,10 @@ export default defineConfig({
   ],
   server: { port: 5173, host: true },
   build: {
-    // Every chunk on the first load is well under 500 kB. The one exception is
-    // the lazy three.js chunk for the 3D mango (~570 kB / ~145 kB gzip): its
-    // shader library can't be tree-shaken, and it is only fetched on idle by
-    // desktops that pass the 3D gate (components/three/HeroMango.tsx).
-    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         // Long-lived vendor chunks: app deploys don't bust the cached libraries.
-        // gsap and three are only ever dynamically imported, so they stay in
-        // their own lazy chunks.
+        // gsap is only ever dynamically imported, so it stays in its own lazy chunk.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (vendor(id, ['react', 'react-dom', 'scheduler'])) return 'react';

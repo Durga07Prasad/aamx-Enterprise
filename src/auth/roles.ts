@@ -16,7 +16,6 @@ export interface RoleMeta {
   badge: string;
   /** Card heading on the login page. */
   heading: string;
-  blurb: string;
   /** Accent used for borders, pills and icons. */
   accent: string;
   /** Accent for text — darker, ≥ 4.5:1 on cream. */
@@ -30,7 +29,6 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     label: 'Super Admin',
     badge: 'Super Admin',
     heading: 'Super Admin sign in',
-    blurb: 'Full command of the orchard.',
     accent: '#C9A24B',
     accentText: '#7A5C14',
     tint: 'rgba(201, 162, 75, 0.14)',
@@ -39,7 +37,6 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     label: 'Admin',
     badge: 'Admin',
     heading: 'Admin sign in',
-    blurb: 'Run the day’s operations.',
     accent: '#1F4D2B',
     accentText: '#1F4D2B',
     tint: 'rgba(31, 77, 43, 0.1)',
@@ -48,7 +45,6 @@ export const ROLE_META: Record<Role, RoleMeta> = {
     label: 'User',
     badge: 'Team',
     heading: 'Team sign in',
-    blurb: 'Record today’s entries.',
     accent: '#FF8C1A',
     accentText: '#A64B00',
     tint: 'rgba(255, 140, 26, 0.12)',
