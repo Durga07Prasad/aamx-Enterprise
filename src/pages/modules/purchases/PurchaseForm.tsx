@@ -1,9 +1,9 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
-import { FileImage, ImagePlus, Package, Plus, RotateCcw, Save, Trash, Truck, Wallet, X } from 'lucide-react';
+import { FileImage, ImagePlus, Package, Pencil, Plus, RotateCcw, Save, Trash, Truck, Wallet, X } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { describeSaveError, peekStockId, useCollection } from '../../../data/db';
+import { describeSaveError, financialYear, peekStockId, useCollection } from '../../../data/db';
 import { removeBillPhoto, uploadBillPhoto } from '../../../data/bills';
 import { agentsRepo, purchasesRepo } from '../../../data/repos';
 import { PAYMENT_STATUSES, type PaymentStatus, type Purchase, type PurchaseItem } from '../../../data/types';
@@ -12,19 +12,20 @@ import { EmptyState } from '../../../components/ui/layout';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { MangoLoader } from '../../../components/ui/MangoLoader';
 import { useToast } from '../../../components/ui/Toast';
-import { formatINR, formatLongDate, formatNumber, parseAmount, todayISODate } from '../../../lib/format';
+import { formatINR, formatNumber, parseAmount, todayISODate } from '../../../lib/format';
 import { compressImage } from '../../../lib/image';
 import { gstSummary, itemsAmount, lineAmount } from '../../../lib/invoice';
 import { modulePath } from '../../../lib/modules';
 import { ease } from '../../../lib/motion';
-import { focusFirstError, isRecordNumber, required, type Errors } from '../../../lib/validate';
+import { focusFirstError, type Errors } from '../../../lib/validate';
 import { cn } from '../../../lib/cn';
 import { FormActionBar, FormSection } from '../shared';
 import { ProductLineSheet } from './ProductLineSheet';
 
 interface Draft {
+  /** yyyy-mm-dd */
+  date: string;
   agentId: string;
-  batchCode: string;
   items: PurchaseItem[];
   paymentStatus: PaymentStatus | '';
   amountPaid: string;
@@ -35,13 +36,14 @@ interface Draft {
   savedImage?: string;
 }
 
-const EMPTY: Draft = { agentId: '', batchCode: '', items: [], paymentStatus: '', amountPaid: '' };
-const ORDER: Array<keyof Draft> = ['agentId', 'batchCode', 'items', 'paymentStatus', 'amountPaid'];
+const blank = (): Draft => ({ date: todayISODate(), agentId: '', items: [], paymentStatus: '', amountPaid: '' });
+const ORDER: Array<keyof Draft> = ['date', 'agentId', 'items', 'paymentStatus', 'amountPaid'];
 
 const toDraft = (p: Purchase): Draft => ({
+  date: todayISODate(new Date(p.date)),
   agentId: p.agentId,
-  batchCode: p.batchCode,
-  items: p.items,
+  // older purchases kept one batch code for the whole purchase
+  items: p.items.map((i) => ({ ...i, batchCode: i.batchCode ?? p.batchCode })),
   paymentStatus: p.paymentStatus,
   amountPaid: p.paymentStatus === 'Partial' ? String(p.amountPaid) : '',
   savedImage: p.invoiceImage,
@@ -62,14 +64,15 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
   const agents = useCollection(agentsRepo);
   const purchases = useCollection(purchasesRepo);
 
-  const [draft, setDraft] = useState<Draft>(() => (initial ? toDraft(initial) : EMPTY));
+  const [draft, setDraft] = useState<Draft>(() => (initial ? toDraft(initial) : blank()));
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** The product line being changed. */
+  const [line, setLine] = useState<PurchaseItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [date] = useState(() => (initial ? new Date(initial.date) : new Date()));
   const prefix = initial ? 'pedit' : 'purchase';
   const id = (k: string) => `${prefix}-${k}`;
 
@@ -87,10 +90,14 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
 
   const validate = (): Errors<Draft> => {
     const e: Errors<Draft> = {};
+    // the stock ID names the financial year, so an edit can't move out of it
+    const year = initial && /\/(\d\d-\d\d)$/.exec(initial.id)?.[1];
+    if (!draft.date) e.date = 'Choose the purchase date.';
+    else if (draft.date > todayISODate()) e.date = 'The purchase date can’t be in the future.';
+    else if (year && financialYear(draft.date).slice(2) !== year) e.date = `This stock ID belongs to ${year}, so keep the date in that financial year.`;
     if (!draft.agentId) e.agentId = 'Choose the factory you bought from.';
-    if (!required(draft.batchCode)) e.batchCode = 'Enter the batch code.';
-    else if (!isRecordNumber(draft.batchCode.trim())) e.batchCode = 'Use letters, numbers, - / or . only (up to 30 characters).';
     if (!draft.items.length) e.items = 'Add at least one product to this purchase.';
+    else if (draft.items.some((i) => !i.batchCode)) e.items = 'Every product needs a batch code. Use the pencil to add it.';
     if (!draft.paymentStatus) e.paymentStatus = 'Choose a payment status.';
     if (draft.paymentStatus === 'Partial') {
       const amt = parseAmount(draft.amountPaid);
@@ -126,8 +133,14 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
     void onFile(e.dataTransfer.files[0]);
   };
 
+  /** An unchanged date keeps its time; today takes the time now. */
+  const savedDate = () => {
+    if (initial && todayISODate(new Date(initial.date)) === draft.date) return initial.date;
+    return (draft.date === todayISODate() ? new Date() : new Date(`${draft.date}T12:00:00`)).toISOString();
+  };
+
   const reset = () => {
-    setDraft(EMPTY);
+    setDraft(blank());
     setErrors({});
   };
 
@@ -147,10 +160,10 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
       // the bill photo goes to private storage; the purchase keeps its path
       uploaded = draft.newImage ? await uploadBillPhoto(draft.newImage) : undefined;
       const data = {
-        date: date.toISOString(),
+        date: savedDate(),
         agentId: draft.agentId,
         factoryName: agent!.factoryName,
-        batchCode: draft.batchCode.trim(),
+        batchCode: [...new Set(draft.items.map((i) => i.batchCode))].join(', '),
         gst: gstSummary(draft.items),
         items: draft.items,
         totalAmount: total,
@@ -203,10 +216,10 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
       <form onSubmit={onSubmit} noValidate>
         <FormSection title="Supplier" icon={Truck} plain={plain}>
           <Field id={id('number')} label="Purchase number (stock ID)">
-            <ReadonlyValue id={id('number')} value={initial?.id ?? peekStockId(todayISODate(), purchases.map((p) => p.id))} emphasis />
+            <ReadonlyValue id={id('number')} value={initial?.id ?? peekStockId(draft.date || todayISODate(), purchases.map((p) => p.id))} emphasis />
           </Field>
-          <Field id={id('date')} label="Purchase date">
-            <ReadonlyValue id={id('date')} value={formatLongDate(date)} />
+          <Field id={id('date')} label="Purchase date" error={errors.date}>
+            <TextInput id={id('date')} type="date" value={draft.date} max={todayISODate()} invalid={!!errors.date} onChange={(e) => set('date', e.target.value)} />
           </Field>
           <Field id={id('agentId')} label="Purchase from" error={errors.agentId}>
             {agents.length ? (
@@ -231,9 +244,6 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
           <Field id={id('factory')} label="Factory name">
             <ReadonlyValue id={id('factory')} value={agent?.factoryName ?? <span className="text-ink-soft/70">—</span>} />
           </Field>
-          <Field id={id('batchCode')} label="Batch code" error={errors.batchCode}>
-            <TextInput id={id('batchCode')} value={draft.batchCode} invalid={!!errors.batchCode} maxLength={30} autoComplete="off" spellCheck={false} onChange={(e) => set('batchCode', e.target.value)} placeholder="e.g. AMX-24A" className="tabular" />
-          </Field>
         </FormSection>
 
         <FormSection title="Products" icon={Package} plain={plain}>
@@ -253,16 +263,17 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
               </div>
             ) : (
               <div className="overflow-x-auto rounded-2xl border border-gold/30 bg-white/60">
-                <table className="w-full min-w-[620px] text-left text-[14px]">
+                <table className="w-full min-w-[760px] text-left text-[14px]">
                   <thead>
                     <tr className="border-b border-gold/25 text-[11.5px] font-extrabold uppercase tracking-[0.12em] text-ink-soft">
                       <th scope="col" className="px-4 py-3">Product</th>
+                      <th scope="col" className="px-4 py-3">Batch</th>
                       <th scope="col" className="px-4 py-3 text-right">Qty</th>
                       <th scope="col" className="px-4 py-3">Unit</th>
                       <th scope="col" className="px-4 py-3 text-right">Rate</th>
                       <th scope="col" className="px-4 py-3 text-right">GST %</th>
                       <th scope="col" className="px-4 py-3 text-right">Total with GST</th>
-                      <th scope="col" className="px-2 py-3"><span className="sr-only">Remove</span></th>
+                      <th scope="col" className="px-2 py-3"><span className="sr-only">Change or remove</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -278,12 +289,25 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
                           className="border-b border-gold/15 last:border-0"
                         >
                           <td className="px-4 py-3 font-bold text-ink">{i.productName}</td>
+                          <td className="px-4 py-3 font-semibold tabular text-ink-soft">{i.batchCode || '—'}</td>
                           <td className="px-4 py-3 text-right font-semibold tabular">{formatNumber(i.qty)}</td>
                           <td className="px-4 py-3 font-semibold text-ink-soft">{i.unit}</td>
                           <td className="px-4 py-3 text-right font-semibold tabular">{formatINR(i.rate)}</td>
                           <td className="px-4 py-3 text-right font-semibold tabular">{i.gstRate ?? 0}%</td>
                           <td className="px-4 py-3 text-right font-bold tabular text-ink">{formatINR(lineAmount(i))}</td>
-                          <td className="px-2 py-2 text-right">
+                          <td className="whitespace-nowrap px-2 py-2 text-right">
+                            <AamwalaButton
+                              size="icon"
+                              variant="ghost"
+                              className="mr-1.5"
+                              aria-label={`Change ${i.productName}`}
+                              onClick={() => {
+                                setLine(i);
+                                setSheetOpen(true);
+                              }}
+                            >
+                              <Pencil className="size-4" />
+                            </AamwalaButton>
                             <AamwalaButton
                               size="icon"
                               variant="danger"
@@ -299,7 +323,7 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
                   </tbody>
                   <tfoot>
                     <tr className="bg-cream/70">
-                      <td colSpan={5} className="px-4 py-3.5 text-right text-[12px] font-extrabold uppercase tracking-[0.14em] text-ink-soft">
+                      <td colSpan={6} className="px-4 py-3.5 text-right text-[12px] font-extrabold uppercase tracking-[0.14em] text-ink-soft">
                         Total purchase value
                       </td>
                       <td className="px-4 py-3.5 text-right font-display text-[20px] font-semibold tabular text-leaf">{formatINR(total)}</td>
@@ -460,9 +484,17 @@ export function PurchaseForm({ initial, plain, onSaved, onCancel }: PurchaseForm
       {/* outside the form, so its own submit never saves the purchase */}
       <ProductLineSheet
         open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        withBatch
+        initial={line}
+        onClose={() => {
+          setSheetOpen(false);
+          setLine(null);
+        }}
         onAdd={(item) => {
-          setDraft((d) => ({ ...d, items: [...d.items, item] }));
+          setDraft((d) => ({
+            ...d,
+            items: d.items.some((x) => x.key === item.key) ? d.items.map((x) => (x.key === item.key ? item : x)) : [...d.items, item],
+          }));
           setErrors((e) => ({ ...e, items: undefined, amountPaid: undefined }));
         }}
       />

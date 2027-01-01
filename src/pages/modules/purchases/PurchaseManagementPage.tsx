@@ -231,7 +231,6 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                 { label: 'Stock ID (purchase number)', value: viewing.id },
                 { label: 'Purchase date', value: formatDate(viewing.date) },
                 { label: 'Factory', value: viewing.factoryName },
-                { label: 'Batch code', value: viewing.batchCode },
                 { label: 'GST / tax', value: viewing.gst },
                 { label: 'Payment status', value: <StatusPill tone={STATUS_TONE[viewing.paymentStatus]}>{viewing.paymentStatus}</StatusPill> },
                 { label: 'Total', value: formatINR(viewing.totalAmount) },
@@ -246,6 +245,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                 <thead>
                   <tr className="border-b border-gold/25 text-[11px] font-extrabold uppercase tracking-[0.12em] text-ink-soft">
                     <th scope="col" className="px-4 py-2.5">Product</th>
+                    <th scope="col" className="px-4 py-2.5">Batch</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Qty</th>
                     <th scope="col" className="px-4 py-2.5 text-right">Rate</th>
                     <th scope="col" className="px-4 py-2.5 text-right">GST %</th>
@@ -256,6 +256,7 @@ export default function PurchaseManagementPage({ mod }: ModuleProps) {
                   {viewing.items.map((i) => (
                     <tr key={i.key} className="border-b border-gold/15 last:border-0">
                       <td className="px-4 py-3 font-bold text-ink">{i.productName}</td>
+                      <td className="px-4 py-3 tabular text-ink">{i.batchCode || viewing.batchCode || '—'}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-right tabular text-ink">
                         {formatNumber(i.qty)} {i.unit}
                       </td>

@@ -80,6 +80,9 @@ export function loadWorkspace(userId: string): Promise<void> {
   return promise;
 }
 
+/** Reads every record again, after a change that touched all of them. */
+export const reloadWorkspace = () => loadAll();
+
 export function isWorkspaceReady(userId: string) {
   return ready && current?.userId === userId;
 }

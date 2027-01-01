@@ -1,5 +1,5 @@
 import type { Role } from './roles';
-import { setRememberSession, supabase } from '../lib/supabase';
+import { passwordCheckClient, setRememberSession, supabase } from '../lib/supabase';
 import { fromRow, isNetworkError, peekNext, type Change } from '../data/db';
 
 /*
@@ -81,6 +81,8 @@ export interface AuthService {
   login(input: LoginInput): Promise<User>;
   logout(): Promise<void>;
   getCurrentUser(): User | null;
+  /** True when this is the signed-in person's own password. */
+  confirmPassword(password: string): Promise<boolean>;
   updateProfile(patch: Pick<User, 'name' | 'mobile'>): Promise<User>;
   /** Approved, active staff only. */
   listStaff(): StaffMember[];
@@ -335,6 +337,19 @@ class SupabaseAuthService implements AuthService {
     this.user = toUser(profile);
     this.startPresence();
     return this.user;
+  }
+
+  async confirmPassword(password: string) {
+    if (!this.user) return false;
+    const check = passwordCheckClient();
+    const { error } = await check.auth.signInWithPassword({ email: this.user.email, password });
+    if (error) {
+      if (error.code === 'invalid_credentials' || error.status === 400) return false;
+      throw unavailable(error);
+    }
+    // ends only the session this check made
+    await check.auth.signOut({ scope: 'local' });
+    return true;
   }
 
   async logout() {

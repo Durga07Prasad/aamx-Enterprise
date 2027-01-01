@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Pencil, Plus, Search, X } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { ease } from '../../lib/motion';
 import { AamwalaButton } from './AamwalaButton';
@@ -12,16 +12,20 @@ interface Props {
   onChange: (next: string[]) => void;
   /** Saves a new category and returns its name. */
   onCreate: (name: string) => Promise<string>;
+  /** Renames a saved category; leave out to hide the edit buttons. */
+  onRename?: (from: string, to: string) => Promise<void>;
   invalid?: boolean;
 }
 
 /** Drop-down with a search box, "Add New Category" and tick boxes. */
-export function CategorySelect({ id, options, value, onChange, onCreate, invalid }: Props) {
+export function CategorySelect({ id, options, value, onChange, onCreate, onRename, invalid }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The category being renamed, and what is typed for it. */
+  const [editing, setEditing] = useState<{ from: string; to: string } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const close = () => {
@@ -29,6 +33,25 @@ export function CategorySelect({ id, options, value, onChange, onCreate, invalid
     setQuery('');
     setAdding(false);
     setName('');
+    setEditing(null);
+  };
+
+  const rename = async () => {
+    if (!editing || !onRename || busy) return;
+    const to = editing.to.trim();
+    if (!to || to === editing.from) {
+      setEditing(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onRename(editing.from, to);
+      setEditing(null);
+    } catch {
+      // the caller has already said what went wrong
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -161,14 +184,46 @@ export function CategorySelect({ id, options, value, onChange, onCreate, invalid
             )}
 
             <ul className="thin-scroll mt-1 max-h-48 overflow-y-auto">
-              {shown.map((o) => (
-                <li key={o}>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-semibold text-ink hover:bg-saffron/10">
-                    <input type="checkbox" checked={value.includes(o)} onChange={() => toggle(o)} onKeyDown={onEnter(() => toggle(o))} className="size-[18px] accent-[#1F4D2B]" />
-                    {o}
-                  </label>
-                </li>
-              ))}
+              {shown.map((o) =>
+                editing?.from === o ? (
+                  <li key={o} className="flex items-center gap-2 px-1 py-1">
+                    <input
+                      type="text"
+                      value={editing.to}
+                      autoFocus
+                      maxLength={60}
+                      aria-label={`New name for ${o}`}
+                      onChange={(e) => setEditing({ from: o, to: e.target.value })}
+                      onKeyDown={onEnter(() => void rename())}
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[#E6D6B4] bg-white px-3 text-[14px] font-medium text-ink outline-none focus:border-gold"
+                    />
+                    <AamwalaButton size="icon" variant="primary" loading={busy} aria-label="Save the name" onClick={() => void rename()}>
+                      <Check className="size-4" />
+                    </AamwalaButton>
+                    <AamwalaButton size="icon" variant="ghost" aria-label="Keep the old name" onClick={() => setEditing(null)}>
+                      <X className="size-4" />
+                    </AamwalaButton>
+                  </li>
+                ) : (
+                  <li key={o} className="flex items-center rounded-xl hover:bg-saffron/10">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-[14px] font-semibold text-ink">
+                      <input type="checkbox" checked={value.includes(o)} onChange={() => toggle(o)} onKeyDown={onEnter(() => toggle(o))} className="size-[18px] accent-[#1F4D2B]" />
+                      {o}
+                    </label>
+                    {onRename && (
+                      <button
+                        type="button"
+                        aria-label={`Edit category ${o}`}
+                        title="Edit name"
+                        onClick={() => setEditing({ from: o, to: o })}
+                        className="focus-ring mr-1 rounded-full p-2 text-ink-soft hover:bg-white hover:text-ink"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
+                  </li>
+                ),
+              )}
               {!shown.length && <li className="px-3 py-3 text-[13px] font-semibold text-ink-soft">No matching category</li>}
             </ul>
           </motion.div>

@@ -8,20 +8,20 @@ import { Field, ReadonlyValue, TextArea, TextInput } from '../../../components/u
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { useToast } from '../../../components/ui/Toast';
 import { focusFirstError, isEmail, isGST, isMobile, required, type Errors } from '../../../lib/validate';
+import { bankText, parseBank, type AgentBank } from '../../../lib/agentBank';
 import { FormActionBar, FormSection } from '../shared';
 
-interface Draft {
+interface Draft extends AgentBank {
   factoryName: string;
   name: string;
   mobile: string;
   email: string;
   factoryAddress: string;
   gstNumber: string;
-  bankDetails: string;
 }
 
-const EMPTY: Draft = { factoryName: '', name: '', mobile: '', email: '', factoryAddress: '', gstNumber: '', bankDetails: '' };
-const ORDER: Array<keyof Draft> = ['factoryName', 'name', 'mobile', 'email', 'factoryAddress', 'gstNumber', 'bankDetails'];
+const EMPTY: Draft = { factoryName: '', name: '', mobile: '', email: '', factoryAddress: '', gstNumber: '', bankName: '', branch: '', accountNumber: '', ifsc: '' };
+const ORDER: Array<keyof Draft> = ['factoryName', 'name', 'mobile', 'email', 'factoryAddress', 'gstNumber', 'bankName', 'branch', 'accountNumber', 'ifsc'];
 
 function validate(d: Draft): Errors<Draft> {
   const e: Errors<Draft> = {};
@@ -33,7 +33,12 @@ function validate(d: Draft): Errors<Draft> {
   if (!required(d.factoryAddress)) e.factoryAddress = 'Enter the factory address.';
   if (!required(d.gstNumber)) e.gstNumber = 'Enter the factory’s GST number.';
   else if (!isGST(d.gstNumber)) e.gstNumber = 'A GSTIN has 15 characters, like 37AAKFS1234L1Z5.';
-  if (!required(d.bankDetails)) e.bankDetails = 'Enter the bank name, account number and IFSC.';
+  if (!required(d.bankName)) e.bankName = 'Enter the bank name.';
+  if (!required(d.branch)) e.branch = 'Enter the branch.';
+  if (!required(d.accountNumber)) e.accountNumber = 'Enter the account number.';
+  else if (!/^\d{6,20}$/.test(d.accountNumber.replace(/\s/g, ''))) e.accountNumber = 'An account number is 6 to 20 digits.';
+  if (!required(d.ifsc)) e.ifsc = 'Enter the IFSC code.';
+  else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(d.ifsc.trim())) e.ifsc = 'An IFSC code has 11 characters, like HDFC0001234.';
   return e;
 }
 
@@ -44,7 +49,7 @@ const toDraft = (a: Agent): Draft => ({
   email: a.email,
   factoryAddress: a.factoryAddress,
   gstNumber: a.gstNumber,
-  bankDetails: a.bankDetails,
+  ...parseBank(a.bankDetails),
 });
 
 interface Props {
@@ -86,7 +91,12 @@ export function AgentForm({ initial, plain, onSaved, onCancel }: Props) {
       email: draft.email.trim(),
       factoryAddress: draft.factoryAddress.trim(),
       gstNumber: draft.gstNumber.trim().toUpperCase(),
-      bankDetails: draft.bankDetails.trim(),
+      bankDetails: bankText({
+        bankName: draft.bankName.trim(),
+        branch: draft.branch.trim(),
+        accountNumber: draft.accountNumber.replace(/\s/g, ''),
+        ifsc: draft.ifsc.trim(),
+      }),
     };
     try {
       const saved = initial ? await agentsRepo.update(initial.id, data) : await agentsRepo.create({ ...data, createdBy: user.employeeId });
@@ -161,8 +171,17 @@ export function AgentForm({ initial, plain, onSaved, onCancel }: Props) {
       </FormSection>
 
       <FormSection title="Bank details" icon={Landmark} plain={plain}>
-        <Field id={id('bankDetails')} label="Bank details" error={errors.bankDetails} className="md:col-span-2">
-          <TextArea id={id('bankDetails')} rows={4} value={draft.bankDetails} invalid={!!errors.bankDetails} onChange={(e) => set('bankDetails', e.target.value)} placeholder={'Canara Bank, Chittoor Main\nA/c 0412 2010 4455\nIFSC CNRB0000412'} />
+        <Field id={id('bankName')} label="Bank name" error={errors.bankName}>
+          <TextInput id={id('bankName')} value={draft.bankName} invalid={!!errors.bankName} onChange={(e) => set('bankName', e.target.value)} placeholder="e.g. Canara Bank" />
+        </Field>
+        <Field id={id('branch')} label="Branch" error={errors.branch}>
+          <TextInput id={id('branch')} value={draft.branch} invalid={!!errors.branch} onChange={(e) => set('branch', e.target.value)} placeholder="e.g. Chittoor Main" />
+        </Field>
+        <Field id={id('accountNumber')} label="Account number" error={errors.accountNumber}>
+          <TextInput id={id('accountNumber')} inputMode="numeric" autoComplete="off" value={draft.accountNumber} invalid={!!errors.accountNumber} onChange={(e) => set('accountNumber', e.target.value)} placeholder="e.g. 041220104455" className="tabular" />
+        </Field>
+        <Field id={id('ifsc')} label="IFSC code" error={errors.ifsc}>
+          <TextInput id={id('ifsc')} autoComplete="off" spellCheck={false} maxLength={11} value={draft.ifsc} invalid={!!errors.ifsc} onChange={(e) => set('ifsc', e.target.value.toUpperCase())} placeholder="CNRB0000412" className="uppercase tracking-wider" />
         </Field>
       </FormSection>
 

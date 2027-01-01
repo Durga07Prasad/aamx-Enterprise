@@ -9,7 +9,7 @@ import { Field, ReadonlyValue, SelectInput, TextInput } from '../../../component
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { formatINR, parseAmount } from '../../../lib/format';
 import { lineAmount, lineTax } from '../../../lib/invoice';
-import type { Errors } from '../../../lib/validate';
+import { isRecordNumber, type Errors } from '../../../lib/validate';
 
 interface Draft {
   productId: string;
@@ -17,8 +17,9 @@ interface Draft {
   unit: Unit | '';
   rate: string;
   gst: string;
+  batch: string;
 }
-const EMPTY: Draft = { productId: '', qty: '', unit: '', rate: '', gst: '5' };
+const EMPTY: Draft = { productId: '', qty: '', unit: '', rate: '', gst: '5', batch: '' };
 
 /** One product line with a live price including GST. Used by purchases and sale documents. */
 export function ProductLineSheet({
@@ -26,12 +27,15 @@ export function ProductLineSheet({
   onClose,
   onAdd,
   initial,
+  withBatch,
 }: {
   open: boolean;
   onClose: () => void;
   onAdd: (item: PurchaseItem) => void;
   /** Change this line; omit to add one. The saved line keeps its key. */
   initial?: PurchaseItem | null;
+  /** Purchases ask for the batch each product came in. */
+  withBatch?: boolean;
 }) {
   const products = useCollection(productsRepo);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -46,6 +50,7 @@ export function ProductLineSheet({
       unit: initial.unit,
       rate: String(initial.rate),
       gst: String(initial.gstRate ?? 0),
+      batch: initial.batchCode ?? '',
     });
   }, [open, initial]);
 
@@ -75,9 +80,13 @@ export function ProductLineSheet({
     if (!draft.unit) found.unit = 'Choose a unit.';
     if (!Number.isFinite(rate) || rate <= 0) found.rate = 'Enter a rate above ₹0.';
     if (!Number.isFinite(gst) || gst < 0 || gst > 100) found.gst = 'Enter the GST % from 0 to 100.';
+    if (withBatch) {
+      if (!draft.batch.trim()) found.batch = 'Enter the batch code.';
+      else if (!isRecordNumber(draft.batch.trim())) found.batch = 'Use letters, numbers, - / or . only (up to 30 characters).';
+    }
     setErrors(found);
     if (Object.keys(found).length) {
-      const first = (['productId', 'qty', 'unit', 'rate', 'gst'] as const).find((k) => found[k]);
+      const first = (['productId', 'batch', 'qty', 'unit', 'rate', 'gst'] as const).find((k) => found[k]);
       if (first) document.getElementById(`line-${first}`)?.focus();
       return;
     }
@@ -94,6 +103,7 @@ export function ProductLineSheet({
       rate,
       total,
       gstRate: gst,
+      ...(withBatch ? { batchCode: draft.batch.trim() } : {}),
     });
     setDraft(EMPTY);
     setErrors({});
@@ -150,6 +160,11 @@ export function ProductLineSheet({
             onChange={(e) => set('productId', e.target.value)}
           />
         </Field>
+        {withBatch && (
+          <Field id="line-batch" label="Batch code" error={errors.batch} className="sm:col-span-2">
+            <TextInput id="line-batch" value={draft.batch} invalid={!!errors.batch} maxLength={30} autoComplete="off" spellCheck={false} onChange={(e) => set('batch', e.target.value)} placeholder="e.g. AMX-24A" className="tabular" />
+          </Field>
+        )}
         <Field id="line-qty" label="Quantity" error={errors.qty}>
           <TextInput id="line-qty" inputMode="decimal" value={draft.qty} invalid={!!errors.qty} onChange={(e) => set('qty', e.target.value)} placeholder="0" className="tabular" />
         </Field>

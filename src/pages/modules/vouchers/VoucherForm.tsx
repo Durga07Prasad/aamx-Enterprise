@@ -2,18 +2,17 @@ import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { HandCoins, ReceiptText, RotateCcw, Save } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { DuplicateIdError, describeSaveError, useCollection } from '../../../data/db';
+import { describeSaveError, peekNumber, useCollection } from '../../../data/db';
 import { agentsRepo, purchasesRepo, vouchersRepo } from '../../../data/repos';
 import { PAYMENT_MODES, VOUCHER_TYPES, type PaymentMode, type Voucher, type VoucherType } from '../../../data/types';
 import { Field, ReadonlyValue, SelectInput, TextInput } from '../../../components/ui/form';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { useToast } from '../../../components/ui/Toast';
 import { formatDate, formatINR, parseAmount, todayISODate } from '../../../lib/format';
-import { focusFirstError, isRecordNumber, required, type Errors } from '../../../lib/validate';
+import { focusFirstError, required, type Errors } from '../../../lib/validate';
 import { FormActionBar, FormSection } from '../shared';
 
 interface Draft {
-  number: string;
   date: string;
   type: VoucherType | '';
   paidTo: string;
@@ -23,13 +22,12 @@ interface Draft {
   mode: PaymentMode | '';
 }
 
-const blank = (): Draft => ({ number: '', date: todayISODate(), type: '', paidTo: '', refId: '', particulars: '', amount: '', mode: '' });
-const ORDER: Array<keyof Draft> = ['number', 'date', 'type', 'refId', 'paidTo', 'particulars', 'amount', 'mode'];
+const blank = (): Draft => ({ date: todayISODate(), type: '', paidTo: '', refId: '', particulars: '', amount: '', mode: '' });
+const ORDER: Array<keyof Draft> = ['date', 'type', 'refId', 'paidTo', 'particulars', 'amount', 'mode'];
 
 const needsParticulars = (t: Draft['type']) => t === 'Staff internal expenses' || t === 'Other business expenses';
 
 const toDraft = (v: Voucher): Draft => ({
-  number: v.id,
   date: v.date,
   type: v.type,
   paidTo: v.paidTo,
@@ -54,7 +52,7 @@ export function VoucherForm({
   const toast = useToast();
   const agents = useCollection(agentsRepo);
   const purchases = useCollection(purchasesRepo);
-  useCollection(vouchersRepo);
+  const vouchers = useCollection(vouchersRepo);
   const [draft, setDraft] = useState<Draft>(() => (initial ? toDraft(initial) : blank()));
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [saving, setSaving] = useState(false);
@@ -73,12 +71,6 @@ export function VoucherForm({
 
   const validate = (): Errors<Draft> => {
     const e: Errors<Draft> = {};
-    if (!initial) {
-      const no = draft.number.trim();
-      if (!no) e.number = 'Enter the voucher number.';
-      else if (!isRecordNumber(no)) e.number = 'Use letters, numbers, - / or . only (up to 30 characters).';
-      else if (vouchersRepo.hasId(no)) e.number = `Voucher ${no} already exists. Enter a different number.`;
-    }
     if (!draft.date) e.date = 'Choose the transaction date.';
     if (!draft.type) e.type = 'Choose a voucher type.';
     if (draft.type === 'Payment to factories' && !draft.refId) e.refId = 'Choose the factory that was paid.';
@@ -120,7 +112,7 @@ export function VoucherForm({
     try {
       const saved = initial
         ? await vouchersRepo.update(initial.id, data)
-        : await vouchersRepo.create({ ...data, createdBy: user.employeeId }, { id: draft.number.trim() });
+        : await vouchersRepo.create({ ...data, createdBy: user.employeeId });
       toast({ title: `Voucher ${saved.id} ${initial ? 'updated' : 'saved'}`, description: `${formatINR(saved.amount)} debited from the company · ${saved.type}` });
       if (!initial) {
         setDraft(blank());
@@ -128,11 +120,6 @@ export function VoucherForm({
       }
       onSaved?.(saved);
     } catch (err) {
-      if (err instanceof DuplicateIdError) {
-        setErrors((x) => ({ ...x, number: err.message }));
-        document.getElementById(id('number'))?.focus();
-        return;
-      }
       toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
@@ -219,25 +206,9 @@ export function VoucherForm({
   return (
     <form onSubmit={onSubmit} noValidate>
       <FormSection title="Voucher" icon={ReceiptText} plain={plain}>
-        {initial ? (
-          <Field id={id('number')} label="Voucher number">
-            <ReadonlyValue id={id('number')} value={initial.id} emphasis />
-          </Field>
-        ) : (
-          <Field id={id('number')} label="Voucher number" error={errors.number}>
-            <TextInput
-              id={id('number')}
-              value={draft.number}
-              invalid={!!errors.number}
-              maxLength={30}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(e) => set('number', e.target.value)}
-              placeholder="e.g. V-1024"
-              className="tabular"
-            />
-          </Field>
-        )}
+        <Field id={`${prefix}-number`} label="Voucher number">
+          <ReadonlyValue id={`${prefix}-number`} value={initial?.id ?? peekNumber('V-', vouchers.map((v) => v.id))} emphasis />
+        </Field>
         <Field id={id('date')} label="Transaction date" error={errors.date}>
           <TextInput id={id('date')} type="date" value={draft.date} invalid={!!errors.date} max={todayISODate()} onChange={(e) => set('date', e.target.value)} />
         </Field>

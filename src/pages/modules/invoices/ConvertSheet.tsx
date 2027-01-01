@@ -10,8 +10,11 @@ import { Field, Segmented, TextInput } from '../../../components/ui/form';
 import { DetailList } from '../../../components/ui/layout';
 import { Sheet } from '../../../components/ui/Sheet';
 import { useToast } from '../../../components/ui/Toast';
-import { formatINR } from '../../../lib/format';
+import { formatINR, todayISODate } from '../../../lib/format';
 import { customerLedger } from '../../../lib/ledger';
+import { focusFirstError } from '../../../lib/validate';
+import { DeliverySection, ShippingSection } from './DispatchSections';
+import { DISPATCH_ORDER, dispatchDraft, dispatchErrors, toDispatch, type DispatchDraft, type DispatchErrors } from './dispatch';
 
 export type SaleMode = 'payment' | 'credit';
 
@@ -32,6 +35,10 @@ export function ConvertSheet({ record, start = 'payment', onClose }: Props) {
   const [mode, setMode] = useState<SaleMode>(start);
   const [utr, setUtr] = useState('');
   const [error, setError] = useState<string>();
+  const [date, setDate] = useState(todayISODate);
+  const [dateError, setDateError] = useState<string>();
+  const [ship, setShip] = useState<DispatchDraft>(() => dispatchDraft());
+  const [shipErrors, setShipErrors] = useState<DispatchErrors>({});
   const [busy, setBusy] = useState<'go' | 'reject' | null>(null);
   const isOwner = user.role === 'super_admin';
 
@@ -39,7 +46,34 @@ export function ConvertSheet({ record, start = 'payment', onClose }: Props) {
     setMode(start);
     setUtr('');
     setError(undefined);
+    // a waiting credit sale opens with what was asked for
+    setDate(record?.saleDetails?.date ?? todayISODate());
+    setDateError(undefined);
+    setShip(dispatchDraft(record?.saleDetails?.dispatch));
+    setShipErrors({});
   }, [record?.id, start]);
+
+  const setShipField = <K extends keyof DispatchDraft>(key: K, value: DispatchDraft[K]) => {
+    setShip((d) => ({ ...d, [key]: value }));
+    if (shipErrors[key]) setShipErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  /** The invoice's date and delivery details, or null after showing what's wrong. */
+  const details = () => {
+    const wrongDate = !date ? 'Choose the invoice date.' : date > todayISODate() ? 'The invoice date can’t be in the future.' : undefined;
+    setDateError(wrongDate);
+    const found = dispatchErrors(ship);
+    setShipErrors(found);
+    if (wrongDate) {
+      document.getElementById('convert-date')?.focus();
+      return null;
+    }
+    if (Object.keys(found).length) {
+      focusFirstError('convert', found, DISPATCH_ORDER);
+      return null;
+    }
+    return { date, dispatch: toDispatch(ship, '') };
+  };
 
   const customer = customers.find((c) => c.id === record?.customerId);
   const owed = customer ? customerLedger(customer, invoices, receipts).outstanding : 0;
@@ -69,13 +103,17 @@ export function ConvertSheet({ record, start = 'payment', onClose }: Props) {
         document.getElementById('convert-utr')?.focus();
         return;
       }
+      const sale = details();
+      if (!sale) return;
       void run('go', async () => {
-        const id = await sellPaid(record.id, number);
+        const id = await sellPaid(record.id, number, sale);
         toast({ title: `Sales invoice ${id} generated`, description: `Paid · UTR ${number} · now in Sales Management` });
       });
     } else {
+      const sale = details();
+      if (!sale) return;
       void run('go', async () => {
-        const id = await sellOnCredit(record.id);
+        const id = await sellOnCredit(record.id, sale);
         toast(
           id
             ? { title: `Sales invoice ${id} generated`, description: 'On credit · now in Sales Management' }
@@ -89,6 +127,8 @@ export function ConvertSheet({ record, start = 'payment', onClose }: Props) {
     <Sheet
       open={!!record}
       onClose={onClose}
+      size="lg"
+      keepOpen
       title="Convert to sales invoice"
       subtitle={record && <span className="font-semibold">{`${record.id} · ${record.billTo.companyName}`}</span>}
       footer={
@@ -176,6 +216,24 @@ export function ConvertSheet({ record, start = 'payment', onClose }: Props) {
               )}
             </>
           )}
+
+          <Field id="convert-date" label="Invoice date" error={dateError}>
+            <TextInput
+              id="convert-date"
+              type="date"
+              value={date}
+              max={todayISODate()}
+              invalid={!!dateError}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setDateError(undefined);
+              }}
+            />
+          </Field>
+          <div>
+            <ShippingSection prefix="convert" value={ship} errors={shipErrors} onChange={setShipField} plain />
+            <DeliverySection prefix="convert" value={ship} errors={shipErrors} onChange={setShipField} plain />
+          </div>
         </form>
       )}
     </Sheet>

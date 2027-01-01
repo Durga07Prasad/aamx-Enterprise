@@ -1,23 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { useUser } from '../../../auth/AuthContext';
-import { DuplicateIdError, describeSaveError, useCollection } from '../../../data/db';
+import { describeSaveError, peekNumber, useCollection } from '../../../data/db';
+import { canEditRecords } from '../../../auth/roles';
+import { renameCategory } from '../../../data/categories';
 import { categoriesRepo, productsRepo } from '../../../data/repos';
 import type { Product } from '../../../data/types';
 import { AamwalaButton } from '../../../components/ui/AamwalaButton';
 import { CategorySelect } from '../../../components/ui/CategorySelect';
 import { Field, ReadonlyValue, TextInput } from '../../../components/ui/form';
 import { useToast } from '../../../components/ui/Toast';
-import { focusFirstError, isRecordNumber, type Errors } from '../../../lib/validate';
+import { focusFirstError, type Errors } from '../../../lib/validate';
 
 interface Draft {
   name: string;
   hsn: string;
   categories: string[];
-  number: string;
 }
-const EMPTY: Draft = { name: '', hsn: '', categories: [], number: '' };
-const ORDER: Array<keyof Draft> = ['name', 'hsn', 'categories', 'number'];
+const EMPTY: Draft = { name: '', hsn: '', categories: [] };
+const ORDER: Array<keyof Draft> = ['name', 'hsn', 'categories'];
 
 interface Props {
   /** Edit this item; omit to add a new one. */
@@ -30,9 +31,9 @@ export function ItemForm({ initial, onSaved, onCancel }: Props) {
   const user = useUser();
   const toast = useToast();
   const categories = useCollection(categoriesRepo);
-  useCollection(productsRepo);
+  const products = useCollection(productsRepo);
   const [draft, setDraft] = useState<Draft>(() =>
-    initial ? { name: initial.name, hsn: initial.hsn ?? '', categories: initial.categories ?? [], number: initial.id } : EMPTY,
+    initial ? { name: initial.name, hsn: initial.hsn ?? '', categories: initial.categories ?? [] } : EMPTY,
   );
   const [errors, setErrors] = useState<Errors<Draft>>({});
   const [saving, setSaving] = useState(false);
@@ -59,17 +60,22 @@ export function ItemForm({ initial, onSaved, onCancel }: Props) {
     }
   };
 
+  const rename = async (from: string, to: string) => {
+    try {
+      await renameCategory(from, to);
+      setDraft((d) => ({ ...d, categories: d.categories.map((c) => (c === from ? to : c)) }));
+      toast({ title: `Category renamed to ${to}` });
+    } catch (err) {
+      toast({ tone: 'error', title: 'Could not rename the category', description: describeSaveError(err) });
+      throw err;
+    }
+  };
+
   const validate = (): Errors<Draft> => {
     const e: Errors<Draft> = {};
     if (!draft.name.trim()) e.name = 'Enter the item name.';
     if (!/^\d{2,8}$/.test(draft.hsn.trim())) e.hsn = 'Enter the HSN code, 2 to 8 digits.';
     if (!draft.categories.length) e.categories = 'Choose at least one category.';
-    if (!initial) {
-      const no = draft.number.trim();
-      if (!no) e.number = 'Enter the product ID.';
-      else if (!isRecordNumber(no)) e.number = 'Use letters, numbers, - / or . only (up to 30 characters).';
-      else if (productsRepo.hasId(no)) e.number = `Product ID ${no} already exists. Enter a different one.`;
-    }
     return e;
   };
 
@@ -87,16 +93,11 @@ export function ItemForm({ initial, onSaved, onCancel }: Props) {
       const data = { name: draft.name.trim(), hsn: draft.hsn.trim(), categories: draft.categories };
       const saved = initial
         ? await productsRepo.update(initial.id, data)
-        : await productsRepo.create({ ...data, createdBy: user.employeeId }, { id: draft.number.trim() });
+        : await productsRepo.create({ ...data, createdBy: user.employeeId });
       toast({ title: `${saved.name} ${initial ? 'updated' : 'added'}`, description: `Product ID ${saved.id}` });
       if (!initial) reset();
       onSaved?.();
     } catch (err) {
-      if (err instanceof DuplicateIdError) {
-        setErrors((x) => ({ ...x, number: err.message }));
-        document.getElementById(id('number'))?.focus();
-        return;
-      }
       toast({ tone: 'error', title: 'Could not save', description: describeSaveError(err) });
     } finally {
       setSaving(false);
@@ -118,15 +119,12 @@ export function ItemForm({ initial, onSaved, onCancel }: Props) {
           value={draft.categories}
           onChange={(next) => set('categories', next)}
           onCreate={createCategory}
+          onRename={canEditRecords(user.role) ? rename : undefined}
           invalid={!!errors.categories}
         />
       </Field>
-      <Field id={id('number')} label="Product ID" error={errors.number}>
-        {initial ? (
-          <ReadonlyValue id={id('number')} value={initial.id} emphasis />
-        ) : (
-          <TextInput id={id('number')} value={draft.number} invalid={!!errors.number} maxLength={30} autoComplete="off" spellCheck={false} onChange={(e) => set('number', e.target.value)} className="tabular" />
-        )}
+      <Field id={id('number')} label="Product ID">
+        <ReadonlyValue id={id('number')} value={initial?.id ?? peekNumber('AMX/ID/', products.map((p) => p.id))} emphasis />
       </Field>
       <div className="flex flex-wrap justify-end gap-3 sm:col-span-2">
         {onCancel ? (

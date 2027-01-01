@@ -119,13 +119,13 @@ to `/login`. Every dashboard starts with New entries.
 | Module | Status |
 | ------ | ------ |
 | New Customer (`Amx-C-001`…) | Built: credit limit, guarantor (company / staff / other customer), GST check |
-| New Agent (`Amx-A-001`…) | Built: factory, GST, bank details |
-| New Purchase Entry | Built: numbered by financial year as the stock ID (`AMX/ST/001/26-27`), factory from agents, batch code, product sheet (qty × rate + GST %), Paid / Partial / Credit with balance payable, bill photo upload |
-| Estimate / Quotation (`AMX/QO/001/2026-27`) and Proforma Invoice (`AMX/PI/001/2026-27`) | Built: listed with who made them, open from the right, edited by Admins and the Super Admin, deleted by the Super Admin, printed on the same ruled sheet as sale invoices. ⋮ converts a quotation to a proforma (the quotation is removed), and a proforma to a sale invoice: paid (with its UTR number) or on credit (after the Super Admin approves) |
-| New Products | Built: item name, HSN, categories (search, add new, tick boxes), product ID typed by hand |
+| New Agent (`Amx-A-001`…) | Built: factory, GST; bank name, branch, account number and IFSC (`src/lib/agentBank.ts`) |
+| New Purchase Entry | Built: numbered by financial year as the stock ID (`AMX/ST/001/26-27`), editable date, factory from agents, product sheet (batch code for each product, qty × rate + GST %), Paid / Partial / Credit with balance payable, bill photo upload |
+| Estimate / Quotation (`AMX/QO/001/2026-27`) and Proforma Invoice (`AMX/PI/001/2026-27`) | Built: listed with who made them, open from the right, edited by Admins and the Super Admin, deleted by the Super Admin, printed on the same ruled sheet as sale invoices. ⋮ converts a quotation to a proforma (the quotation is removed), and a proforma to a sale invoice: paid (with its UTR number) or on credit (after the Super Admin approves). Converting asks for the invoice date, consignee, dispatch and delivery details |
+| New Products | Built: item name, HSN, categories (search, add new, rename, tick boxes), product ID issued by the database (`AMX/ID/001`…) |
 | New Sale Invoice (`AMX/001/26-27`…) | Built: active customer from the database, product sheet (qty × rate + GST % typed per line), GST worked out as CGST + SGST (same state, or no GSTIN) or IGST (other state), round-off to the rupee, credit-limit warning, print / save as PDF. Each invoice posts to the Customer Ledger as a debit. The form also takes the proforma invoice it refers to (which fills the customer and products and marks that proforma as invoiced), consignee (ship to), dispatch from, e-Way bill and the delivery details. A sale invoice prints as a tax invoice (`TaxInvoiceDocument.tsx`); quotations and proformas print on a ruled sheet (`SaleDocument.tsx`). The letterhead is `LETTERHEAD` in `src/lib/business.ts`; the bank account printed on tax invoices is entered on this page by the Super Admin and kept in the database, not in the code |
 | New Receipt Entry | Built: entry form only. Receipt number typed by hand, transaction date, receipt type (Payment from bills, or Others and type it), "received from", Bank (reference number) / UPI (UTR number) / Cash (received by); a saved customer’s receipt is credited to their ledger |
-| New Voucher Entry | Built: voucher number typed by hand (unique, case-insensitive); "Paid to" changes with voucher type (factory list, purchase list, free text, particulars) |
+| New Voucher Entry | Built: voucher number issued by the database (`V-001`…); "Paid to" changes with voucher type (factory list, purchase list, free text, particulars) |
 | Purchase Management | Built: search by stock ID, factory or batch, view with bill photo; edit (Admin, Super Admin) and delete (Super Admin); the same stock view as Inventory Management |
 | Sample Issue | Built: several products to one customer, each from a stock ID, with the member who issued them; can't sample more than a stock brought in; edit (Admin, Super Admin) and delete (Super Admin) |
 | Inventory Management | Built: purchased, sold, samples and remaining, by product or by stock ID (`src/lib/stock.ts`); sales come out of the oldest stock first |
@@ -136,7 +136,7 @@ to `/login`. Every dashboard starts with New entries.
 | Agent Database | Built: every agent from New Agent with search and view; edit (Admin, Super Admin) and delete (Super Admin); export to Excel (.xlsx) |
 | Reports | Built: ten sections — Sales, Purchases, Expenses, Payments, Customer Outstanding, Supplier Outstanding, Stock, Profit & Loss, GST, Cash & Bank — each with its own views (`src/lib/reportSections.ts`). Period views ask for the financial year and from/to dates, then Generate. Purchase reports total the amount, amount paid and balance. Each prints on the letterhead (A4 landscape) and exports to Excel (`src/lib/reports.ts`, `src/lib/excel.ts`). The Daily closing balance takes an opening balance you type; it is not saved |
 | Business Analytics | Built (Super Admin, also at `/analytics`): Overview, Sales, Customers, Suppliers, Stock and Finance, worked out live from the records, with period / product / customer / state filters, compare, drill-down, light and dark, CSV and PDF. Each formula is in `src/lib/analytics/metrics.ts`; the data comes in through `src/data/analytics.ts`. No sample data. Not recorded on the site, so not shown: marketing, acquisition cost, targets, fulfilment time, returns, wastage, bank balance |
-| Backup & Data | Built (Super Admin, also at `/data`): a count and last change for every kind of record, and a JSON download of everything (bill photos included) or of one kind (`src/data/backup.ts`). The file carries a SHA-256 of its data. No schedule, restore or import yet; the file is not encrypted, and passwords are never in it |
+| Backup & Data | Built (Super Admin, also at `/data`): a count and last change for every kind of record, and a JSON download of everything (bill photos included) or of one kind (`src/data/backup.ts`). The file carries a SHA-256 of its data. No schedule, restore or import yet; the file is not encrypted, and passwords are never in it. **Clear all data from website** deletes every business record and restarts the numbering (accounts and settings stay): it asks for `DELETE ALL DATA` and the password, and downloads a full backup first |
 | Customer Ledger | Built: every customer with credit limit, outstanding and available credit. Open splits the page: details on the small side; Print ledger and the statement on the big side: date, description, and Total balance over Debit and Credit, with the gross totals at the foot. The statement lists sale invoices only, as credit to the company; outstanding in the list still counts receipts (`src/lib/ledger.ts`) |
 | Agent Ledger | Built: the same for factories. The statement lists purchases only, as debit from the company |
 | Accounts & Approvals | Built: approve / reject access requests, choose the role and switch it later, Active (signed in now) / Inactive (logged out), disable / restore accounts, audit of who decided |
@@ -182,10 +182,10 @@ The data lives in the Supabase project **aamx-enterprise** (region Mumbai,
   the account is still in the expected state.
 - **Records:** one table per record type (`customers`, `agents`, `products`,
   `purchases`, `vouchers`, `invoices`). The database issues
-  customer, agent, invoice and employee numbers (`Amx-C-001`, `AMX/001/26-27`, `Amx-E-001`…) inside the save, so
+  customer, agent, product, voucher, invoice and employee numbers (`Amx-C-001`, `AMX/ID/001`, `V-001`, `AMX/001/26-27`, `Amx-E-001`…) inside the save, so
   numbers never repeat and invoices have no gaps. It also sets `createdAt` and
   `createdBy` from the signed-in account; the browser can't forge them.
-  Purchase and voucher numbers are typed by hand and unique regardless of case. A customer
+  Receipt numbers are typed by hand and unique regardless of case. A customer
   with invoices, or an agent with purchases, can't be deleted.
 - **Bill photos** go to the private `bills` Storage bucket (signed-in staff
   only); a purchase keeps the photo's path.

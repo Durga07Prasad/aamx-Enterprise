@@ -15,7 +15,7 @@ import type { Stamped } from './types';
 
 // ── Errors ────────────────────────────────────────────────────
 
-/** A record with that id already exists (ids typed by hand, e.g. voucher numbers). */
+/** A record with that id already exists (ids typed by hand, e.g. receipt numbers). */
 export class DuplicateIdError extends Error {
   constructor(id: string) {
     super(`${id} is already used. Enter a different number.`);
@@ -140,6 +140,17 @@ export function peekNext(prefix: string, ids: Iterable<string>) {
   let highest = issued.get(prefix) ?? 0;
   for (const id of ids) highest = Math.max(highest, numberIn(prefix, id));
   return `${prefix}-${String(highest + 1).padStart(3, '0')}`;
+}
+
+/** The number a running series ("AMX/ID/", "V-") should give next, e.g. "V-044". A preview. */
+export function peekNumber(series: string, ids: Iterable<string>) {
+  let highest = 0;
+  for (const id of ids) {
+    const upper = id.toUpperCase();
+    const n = upper.startsWith(series) ? upper.slice(series.length) : '';
+    if (/^\d{1,9}$/.test(n)) highest = Math.max(highest, Number(n));
+  }
+  return `${series}${String(Math.max(highest, issued.get(series) ?? 0) + 1).padStart(3, '0')}`;
 }
 
 /** "2026-27" for any date from 1 April 2026 to 31 March 2027 (yyyy-mm-dd). */

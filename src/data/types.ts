@@ -64,6 +64,8 @@ export interface PurchaseItem {
   hsn?: string;
   /** GST percentage typed for this line (older lines have none). */
   gstRate?: number;
+  /** Purchase lines: the batch this product came in. */
+  batchCode?: string;
 }
 
 // ── Samples ────────────────────────────────────────────────────
@@ -202,6 +204,8 @@ export interface Invoice extends Stamped {
   utr?: string;
   creditStatus?: 'pending' | 'rejected';
   creditRequestedBy?: string;
+  /** The date and details asked for while a credit sale waits. */
+  saleDetails?: { date?: string | null; dispatch?: Dispatch };
   customerId: string;
   /** Customer details as they were when the invoice was made. */
   billTo: {

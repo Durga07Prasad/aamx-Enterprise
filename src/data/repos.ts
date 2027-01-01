@@ -4,7 +4,7 @@ import type { Agent, Customer, Invoice, Product, ProductCategory, Purchase, Rece
 /*
  * Repositories for every record type, one Supabase table each. The
  * database numbers new records (Amx-C-001, …) and never reuses a number;
- * product IDs and purchase, voucher and receipt numbers are typed by hand.
+ * only receipt numbers are typed by hand.
  */
 
 export const agentsRepo = createCollection<Agent>({
@@ -13,7 +13,7 @@ export const agentsRepo = createCollection<Agent>({
   inUse: 'This agent has purchases, so they can’t be deleted.',
 });
 
-// Product IDs are typed by hand (unique, case-insensitive).
+// The database numbers products AMX/ID/001, 002, …
 export const productsRepo = createCollection<Product>({
   table: 'products',
 });
@@ -40,7 +40,7 @@ export const samplesRepo = createCollection<SampleIssue>({
   prefix: 'Amx-SI',
 });
 
-// Voucher numbers are typed by hand (unique, case-insensitive).
+// The database numbers vouchers V-001, 002, …
 export const vouchersRepo = createCollection<Voucher>({
   table: 'vouchers',
 });

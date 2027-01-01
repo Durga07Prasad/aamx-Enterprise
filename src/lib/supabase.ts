@@ -50,6 +50,12 @@ const sessionStore = {
   },
 };
 
+/** A throw-away client to check a password without touching the signed-in session. */
+export const passwordCheckClient = () =>
+  createClient(url ?? 'http://localhost:54321', key ?? 'not-configured', {
+    auth: { storageKey: 'aamwala:check', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
 export const supabase = createClient(url ?? 'http://localhost:54321', key ?? 'not-configured', {
   auth: {
     storage: sessionStore,

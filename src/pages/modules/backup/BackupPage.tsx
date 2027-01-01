@@ -10,6 +10,7 @@ import { formatDate, formatNumber } from '../../../lib/format';
 import { fadeUp, stagger } from '../../../lib/motion';
 import { moduleCrumbs } from '../shared';
 import type { ModuleProps } from '../types';
+import { ClearDataPanel } from './ClearDataPanel';
 
 /** The last full backup saved from this computer. The website keeps no copy. */
 interface Saved {
@@ -161,6 +162,14 @@ export default function BackupPage({ mod }: ModuleProps) {
           );
         })}
       </motion.ul>
+
+      <ClearDataPanel
+        onCleared={(fileName) => {
+          setNotice(`All data was cleared. The backup taken just before is ${fileName} in your Downloads folder.`);
+          load();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </motion.div>
   );
 }
